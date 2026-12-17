@@ -169,6 +169,11 @@ class State:
             self.versions = s.get("versions", {})
         except Exception:
             pass
+        try:
+            r = json.load(open(os.path.join(STATE_DIR, "readings.json")))
+            self.live, self.interval = r.get("live", {}), r.get("interval", {})
+        except Exception:
+            pass
         p = os.path.join(STATE_DIR, "config.xml")
         if os.path.exists(p):
             self.config = open(p).read()
@@ -180,6 +185,13 @@ class State:
         json.dump({"tstat_id": self.tstat_id, "hold_duration": self.hold_duration,
                    "vac_form": self.vac_form, "versions": self.versions}, open(tmp, "w"))
         os.replace(tmp, os.path.join(STATE_DIR, "bridge.json"))
+
+    def save_readings(self):
+        """Keep the latest readings across restarts; otherwise HA has no temperature or
+        setpoint until the thermostat next reports (up to 15 min)."""
+        tmp = os.path.join(STATE_DIR, "readings.json.tmp")
+        json.dump({"live": self.live, "interval": self.interval}, open(tmp, "w"))
+        os.replace(tmp, os.path.join(STATE_DIR, "readings.json"))
 
     def store_config(self, text):
         self.config = text
@@ -406,6 +418,7 @@ def handle_device(method, path, headers, body):
         with ST.lock:
             ST.live = {c.tag: c.text for c in r}
             ST.live["_t"] = time.time()
+            ST.save_readings()
         threading.Thread(target=publish_state, daemon=True).start()
     elif endpoint == "intervalStatus" and body:
         r = ET.fromstring(body)
@@ -425,6 +438,7 @@ def handle_device(method, path, headers, body):
                 "compCool1": last(r, "compCool1"),
                 "fan": last(r, "fan"),
             }
+            ST.save_readings()
         threading.Thread(target=publish_state, daemon=True).start()
     elif endpoint == "version" and body:
         try:
