@@ -167,6 +167,9 @@ class State:
             self.hold_duration = s.get("hold_duration", self.hold_duration)
             self.vac_form.update(s.get("vac_form", {}))
             self.versions = s.get("versions", {})
+            self.push_ops = s.get("push_ops", [])     # undelivered edits survive a restart
+            if self.push_ops:
+                self.push_since = time.time()
         except Exception:
             pass
         try:
@@ -183,7 +186,8 @@ class State:
     def save(self):
         tmp = os.path.join(STATE_DIR, "bridge.json.tmp")
         json.dump({"tstat_id": self.tstat_id, "hold_duration": self.hold_duration,
-                   "vac_form": self.vac_form, "versions": self.versions}, open(tmp, "w"))
+                   "vac_form": self.vac_form, "versions": self.versions,
+                   "push_ops": self.push_ops}, open(tmp, "w"))
         os.replace(tmp, os.path.join(STATE_DIR, "bridge.json"))
 
     def save_readings(self):
@@ -257,6 +261,7 @@ def queue_op(op):
             ST.push_since = time.time()
         log.info("queued op %s", op)
         rebuild_push()
+        ST.save()
         need_refresh = not ST.config
     if need_refresh:
         request_refresh()
@@ -390,6 +395,7 @@ def handle_device(method, path, headers, body):
             if ST.push_cfg:
                 cfg, ST.push_cfg = ST.push_cfg, None
                 ST.push_ops, ST.push_since = [], 0.0
+                ST.save()
                 log.info("pushing config rev %s on /status", field(cfg, "revision"))
                 ST.store_config(cfg)          # device adopts it as-is
                 threading.Thread(target=lambda: (publish_discovery(), publish_state()),
@@ -405,6 +411,7 @@ def handle_device(method, path, headers, body):
             if ST.push_cfg:   # session started while a push was waiting: send it here
                 cfg, ST.push_cfg = ST.push_cfg, None
                 ST.push_ops, ST.push_since = [], 0.0
+                ST.save()
                 ST.store_config(cfg)
                 log.info("pushing config rev %s on GET /thermostat", field(cfg, "revision"))
                 return "thermostat", cfg.encode("latin1")
@@ -1002,6 +1009,10 @@ def periodic():
 
 
 def main():
+    with ST.lock:
+        if ST.push_ops:
+            log.info("resuming %d undelivered op(s) from before the restart", len(ST.push_ops))
+            rebuild_push()
     if MQTT_USER:
         MQ.username_pw_set(MQTT_USER, MQTT_PASS)
     MQ.on_connect = on_connect
