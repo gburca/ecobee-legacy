@@ -234,8 +234,10 @@ are cut to **12 characters**.
 * **Presumably ecobee's server kept these fields current.** Without that, the
   thermostat's local clock, schedule, holds and vacations can be an hour off
   for part or all of the year.
-* **Not yet verified:** whether sending a corrected `timeZoneOffsetMinutes`
-  fixes the displayed time.
+* **Fix (*verified*):** sending the current offset (`-360`) in
+  `timeZoneOffsetMinutes` corrected the clock on the screen within a minute,
+  with no reboot. Leave the DST window empty and send a new offset at each
+  daylight-saving change; that's what the bridge does.
 
 ## Unknowns
 
