@@ -1,0 +1,5 @@
+<!-- Reply to GET /thermostat (X-Ecobee-Type: thermostat) that makes the thermostat upload its settings. -->
+<thermostat>
+  <xmlVersion>1</xmlVersion>
+  <thermostatIdentifier>123456789012</thermostatIdentifier>
+</thermostat>

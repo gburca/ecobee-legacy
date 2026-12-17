@@ -1,0 +1,9 @@
+<!-- POST /stateChange: live readings after equipment/readings change. Temperature in degF x 10. -->
+<stateChange>
+  <temperature>692</temperature>
+  <humidity>38</humidity>
+  <cool>0</cool>
+  <aux>0</aux>
+  <fan>0</fan>
+  <humidifier>0</humidifier>
+</stateChange>

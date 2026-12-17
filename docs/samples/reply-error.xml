@@ -1,0 +1,6 @@
+<!-- Generic reply (X-Ecobee-Type: error). The thermostat accepts it for any request and moves on. -->
+<error>
+  <xmlVersion>1</xmlVersion>
+  <number>500</number>
+  <text>Internal Server Error</text>
+</error>

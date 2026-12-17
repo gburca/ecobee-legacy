@@ -1,0 +1,34 @@
+# One request/reply pair as plaintext inside the SSLv3 session (CRLF line ends).
+# Request: X-Ecobee-Adler = adler32 of the compressed body, zero-padded to 15 digits.
+# Reply:   X-Ecobee-Adler = adler32 of the body, plain decimal (padding it makes the
+#          thermostat ignore the reply). Id and Auth are echoed back.
+
+----- request -----
+POST /version/123456789012 HTTP/1.0
+Host: www.ecobee.com
+User-Agent: idt
+X-Ecobee-Auth: 00112233445566778899AABBCCDDEEFF
+X-Ecobee-Adler: 000004193911154
+X-Ecobee-Id: 000000001003103
+Content-Type: zlib/xml
+Content-Length: 483
+
+<483 bytes: zlib-compressed version.xml>
+
+----- reply -----
+HTTP/1.0 200 OK
+Content-Type: text/xml
+Content-Length: 105
+X-Ecobee-Adler: 1290412951
+X-Ecobee-Date: 2027-01-15
+X-Ecobee-Time: 14:21:35.20465
+X-Ecobee-Id: 000000001003103
+X-Ecobee-Auth: 00112233445566778899AABBCCDDEEFF
+User-Agent: idt
+X-Ecobee-Type: error
+
+<error>
+  <xmlVersion>1</xmlVersion>
+  <number>500</number>
+  <text>Internal Server Error</text>
+</error>

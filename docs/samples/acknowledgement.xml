@@ -1,0 +1,8 @@
+<!-- POST /acknowledge: the user acknowledged an alert on the screen. -->
+<acknowledgement>
+  <xmlVersion>1</xmlVersion>
+  <thermostatIdentifier>123456789012</thermostatIdentifier>
+  <acknowledgeRef>8:0000abcd:123456789012</acknowledgeRef>
+  <remindMeLater>false</remindMeLater>
+  <acknowledgeType>accept</acknowledgeType>
+</acknowledgement>

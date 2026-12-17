@@ -1,0 +1,30 @@
+<!-- POST /alert: alerts queued on the thermostat. -->
+<alert>
+  <xmlVersion>2</xmlVersion>
+  <thermostatIdentifier>123456789012</thermostatIdentifier>
+  <messages>
+    <alertMessage>
+      <acknowledgeRef>8:0000abcd:123456789012</acknowledgeRef>
+      <date>2026-10-17</date>
+      <time>00:00:44</time>
+      <severity>low</severity>
+      <isOperatorAlert>false</isOperatorAlert>
+      <isAcknowledged>false</isAcknowledged>
+      <text>Time To Change Your Humidifier Filter, it was last changed on Jul 18, 2026</text>
+      <alertNumber>3131</alertNumber>
+      <reminder>2026-10-17</reminder>
+      <iconPath></iconPath>
+      <alertType>alert</alertType>
+      <groupRef></groupRef>
+      <isInitiator>true</isInitiator>
+      <initiatorAcknowledgeRef></initiatorAcknowledgeRef>
+      <initiatorName></initiatorName>
+      <managementRef></managementRef>
+      <technicianRef></technicianRef>
+      <utilityRef></utilityRef>
+      <showIdt>true</showIdt>
+      <showWeb>true</showWeb>
+      <sendEmail>true</sendEmail>
+    </alertMessage>
+  </messages>
+</alert>

@@ -1,0 +1,14 @@
+<!-- POST /log: logged each time the thermostat refuses a settings document from the server; expected after the minimal GET /thermostat reply, which it answers by uploading its own copy. -->
+<log>
+  <xmlVersion>1</xmlVersion>
+  <messages>
+    <logMessage>
+      <thermostatIdentifier>123456789012</thermostatIdentifier>
+      <date>2026-12-16</date>
+      <time>18:55:29</time>
+      <severity>critical</severity>
+      <text>ValidateDeviceSettings: called from CheckAndMergeConfigUpdateFromWeb   NOT PERMITTING device update from web
+</text>
+    </logMessage>
+  </messages>
+</log>

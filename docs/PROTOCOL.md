@@ -7,6 +7,9 @@ ecobee's server still answered, relaying sessions to it and comparing the
 replies. Statements marked *verified* were confirmed on that device. Anything
 else is the best current understanding.
 
+Anonymized examples of every message are in [samples/](samples/) (see
+"Samples" at the end).
+
 ## Finding the server
 
 The thermostat resolves **`ts.ecobee.com`** and connects to **TCP 8089**.
@@ -160,8 +163,12 @@ Units and formats:
 How the sync works:
 
 * **Getting the thermostat's copy.** Answer `GET /thermostat` with
-  `X-Ecobee-Type: thermostat` and a minimal body. The thermostat then uploads
-  its full document with `POST /thermostat` (*verified*):
+  `X-Ecobee-Type: thermostat` and a minimal body. The thermostat refuses it as
+  a settings update and then uploads its full document with
+  `POST /thermostat` (*verified*). It also logs the refusal and later sends it
+  in a `POST /log` (`ValidateDeviceSettings: … NOT PERMITTING device update
+  from web`). That log entry is expected and harmless. Full documents sent as
+  changes did not produce it. The minimal body:
 
   ```xml
   <thermostat>
@@ -213,6 +220,23 @@ are cut to **12 characters**.
 * **The `_Default_` event** (`owner=template`) is the thermostat's own
   template. Leave it alone.
 
+### Time zone and clock
+
+* **The UTC clock is right.** The thermostat sets it from the server's
+  `X-Ecobee-Date`/`X-Ecobee-Time`; `intervalStatus` timestamps (`utcDate`,
+  `utcTime`) matched real UTC.
+* **Local time comes from `location`:** `timeZoneOffsetMinutes`,
+  `isDaylightSaving`, `dstStartDate`/`dstStartTime`, `dstEndDate`/`dstEndTime`.
+* **On the test unit these went stale when the cloud stopped:** offset `-300`
+  (UTC−5), daylight saving `true`, and both DST dates `2008-01-02`, so there
+  is no DST window. Its timestamps in `/log` ran one hour ahead of real
+  Central Standard Time (UTC−6), which fits a local clock of UTC + offset.
+* **Presumably ecobee's server kept these fields current.** Without that, the
+  thermostat's local clock, schedule, holds and vacations can be an hour off
+  for part or all of the year.
+* **Not yet verified:** whether sending a corrected `timeZoneOffsetMinutes`
+  fixes the displayed time.
+
 ## Unknowns
 
 * The device's real limits: number of events, document size (about 47 KB was
@@ -222,3 +246,25 @@ are cut to **12 characters**.
 * The `/version` reply that would offer a firmware update. Deliberately not
   explored, to avoid bricking.
 * Other firmware versions.
+
+## Samples
+
+Captured from the test unit with identifiers, Wi-Fi details, house details and
+dates of real vacations replaced. Each XML file starts with a comment saying
+what it is.
+
+| File | Message |
+|---|---|
+| [http-exchange.txt](samples/http-exchange.txt) | One full request/reply with all headers, with checksums and lengths correct for the sample bodies |
+| [version.xml](samples/version.xml) | `POST /version`: firmware versions and file inventory |
+| [reply-thermostat-minimal.xml](samples/reply-thermostat-minimal.xml) | Reply to `GET /thermostat` that makes the thermostat upload its settings |
+| [thermostat-config.xml](samples/thermostat-config.xml) | `POST /thermostat`: the full settings document (program, events, settings, equipment, …) |
+| [state-change.xml](samples/state-change.xml) | `POST /stateChange`: live readings |
+| [interval-status.xml](samples/interval-status.xml) | `POST /intervalStatus`: 5-minute history |
+| [alert.xml](samples/alert.xml) | `POST /alert`: an alert queued on the thermostat |
+| [acknowledgement.xml](samples/acknowledgement.xml) | `POST /acknowledge`: the user dismissed an alert |
+| [log.xml](samples/log.xml) | `POST /log`: the expected "NOT PERMITTING" entry after a minimal reply |
+| [reply-error.xml](samples/reply-error.xml) | The generic reply accepted for any request |
+
+The hold and vacation `calendarEvent` blocks the bridge inserts are in
+[../bridge/templates/](../bridge/templates/).
