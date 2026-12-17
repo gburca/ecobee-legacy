@@ -47,6 +47,8 @@ STATE_DIR = os.environ.get("STATE_DIR", os.path.join(BASE, "state"))
 # Optional per-request dump of the device's traffic (about 1,400 files a day); empty = off.
 LOG_DIR = os.environ.get("REQUEST_LOG_DIR", "")
 TEMPLATES = os.path.join(BASE, "templates")
+# Keep the thermostat's clock right: ecobee's server used to maintain its UTC offset.
+CLOCK_SYNC = os.environ.get("CLOCK_SYNC", "1") != "0"
 REFRESH_EVERY = int(os.environ.get("REFRESH_EVERY_S", "21600"))  # safety re-read (device also uploads on its own after changes)
 DISC = "homeassistant"
 os.makedirs(STATE_DIR, exist_ok=True)
@@ -273,6 +275,8 @@ def apply_op(cfg, op):
         cfg = set_field(cfg, "humidifierMode", op["mode"])
     elif kind == "humidity":
         cfg = set_field(cfg, "humidity", str(op["value"]))
+    elif kind == "utc_offset":
+        cfg = set_field(cfg, "timeZoneOffsetMinutes", str(op["minutes"]))
     elif kind == "vacation_add":
         # The thermostat truncates event names to 12 characters.
         names = {i["name"] for _s, _b, i in events(cfg)}
@@ -583,6 +587,8 @@ def view():
             "last_seen": datetime.datetime.fromtimestamp(ST.last_seen, datetime.timezone.utc)
                           .isoformat() if ST.last_seen else None,
             "revision": field(cfg, "revision") if cfg else None,
+            "utc_offset_minutes": int(field(cfg, "timeZoneOffsetMinutes"))
+                                  if cfg and field(cfg, "timeZoneOffsetMinutes") else None,
             "sync": "sending to thermostat" if busy else (
                 "reconnecting" if ST.refresh_requested else "idle"),
             "hold_duration": ST.hold_duration, "vac_form": dict(ST.vac_form),
@@ -899,9 +905,37 @@ def on_message(_client, _ud, msg):
         log.error("command %s=%r rejected: %s", sub, payload, e)
 
 
+def utc_offset_minutes():
+    """Current UTC offset of TZ (the bridge container's zone), DST included."""
+    return int(datetime.datetime.now().astimezone().utcoffset().total_seconds() // 60)
+
+
+def sync_clock():
+    """The thermostat's local time is UTC + location/timeZoneOffsetMinutes; its own
+    DST window is left empty, so the bridge sends the current offset, which also
+    covers daylight-saving changes (applied within a minute of the switch)."""
+    with ST.lock:
+        cfg = ST.push_cfg or ST.config
+        if not cfg or any(op["op"] == "utc_offset" for op in ST.push_ops):
+            return
+        try:
+            have = int(field(cfg, "timeZoneOffsetMinutes"))
+        except (TypeError, ValueError):
+            return
+    want = utc_offset_minutes()
+    if have != want:
+        log.info("thermostat clock offset %+d min, should be %+d min: correcting", have, want)
+        queue_op({"op": "utc_offset", "minutes": want})
+
+
 def periodic():
     while True:
         time.sleep(60)
+        if CLOCK_SYNC:
+            try:
+                sync_clock()
+            except Exception:
+                log.exception("clock sync failed")
         publish_state()
         with ST.lock:
             stale = time.time() - ST.config_time > REFRESH_EVERY
