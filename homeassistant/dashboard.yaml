@@ -1,0 +1,133 @@
+# ecobee-legacy dashboard for Home Assistant (YAML mode). See README.md, "Home Assistant".
+# Vacation rows come from button.ecobee_vacation_slot_N: the bridge names each one after a
+# scheduled vacation; unused slots are unavailable and hidden.
+title: Thermostat
+views:
+  - title: Thermostat
+    path: thermostat
+    icon: mdi:thermostat
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Now
+          - type: thermostat
+            entity: climate.ecobee_thermostat
+            grid_options: { columns: full }
+            features:
+              - type: climate-hvac-modes
+                hvac_modes: [heat, cool, "off"]
+          - type: tile
+            entity: sensor.ecobee_temperature
+          - type: tile
+            entity: sensor.ecobee_humidity
+          - type: tile
+            entity: sensor.ecobee_comfort_setting
+          - type: tile
+            entity: sensor.ecobee_active_event
+          - type: entities
+            grid_options: { columns: full }
+            entities:
+              - entity: select.ecobee_hold_duration
+                name: New setpoints hold for
+              - entity: sensor.ecobee_hold_until
+              - entity: button.ecobee_resume_schedule
+                action_name: Resume
+      - type: grid
+        cards:
+          - type: heading
+            heading: Humidifier
+          - type: humidifier
+            entity: humidifier.ecobee_humidifier
+            grid_options: { columns: full }
+            features:
+              - type: humidifier-toggle
+          - type: heading
+            heading: Connection
+          - type: entities
+            grid_options: { columns: full }
+            entities:
+              - entity: binary_sensor.ecobee_connected
+              - entity: sensor.ecobee_last_contact
+              - entity: sensor.ecobee_sync_status
+      - type: grid
+        cards:
+          - type: heading
+            heading: Vacations
+          - type: entities
+            title: Schedule a vacation
+            grid_options: { columns: full }
+            entities:
+              - entity: datetime.ecobee_vacation_start
+                name: Leave
+              - entity: datetime.ecobee_vacation_end
+                name: Return
+              - entity: number.ecobee_vacation_heat_setpoint
+                name: Heat to
+              - entity: number.ecobee_vacation_cool_setpoint
+                name: Cool to
+              - entity: button.ecobee_schedule_vacation
+                name: Add this vacation
+                action_name: Add
+              - entity: sensor.ecobee_vacation_notice
+                name: Result
+          - type: entity-filter
+            grid_options: { columns: full }
+            show_empty: false
+            state_filter:
+              - operator: "!="
+                value: unavailable
+            card:
+              type: entities
+              title: Scheduled vacations
+            entities:
+              - entity: button.ecobee_vacation_slot_1
+                action_name: Remove
+              - entity: button.ecobee_vacation_slot_2
+                action_name: Remove
+              - entity: button.ecobee_vacation_slot_3
+                action_name: Remove
+              - entity: button.ecobee_vacation_slot_4
+                action_name: Remove
+              - entity: button.ecobee_vacation_slot_5
+                action_name: Remove
+              - entity: button.ecobee_vacation_slot_6
+                action_name: Remove
+              - entity: button.ecobee_vacation_slot_7
+                action_name: Remove
+              - entity: button.ecobee_vacation_slot_8
+                action_name: Remove
+              - entity: button.ecobee_vacation_slot_9
+                action_name: Remove
+              - entity: button.ecobee_vacation_slot_10
+                action_name: Remove
+              - entity: button.ecobee_vacation_slot_11
+                action_name: Remove
+              - entity: button.ecobee_vacation_slot_12
+                action_name: Remove
+              - entity: button.ecobee_vacation_slot_13
+                action_name: Remove
+              - entity: button.ecobee_vacation_slot_14
+                action_name: Remove
+              - entity: button.ecobee_vacation_slot_15
+                action_name: Remove
+              - entity: button.ecobee_vacation_slot_16
+                action_name: Remove
+              - entity: button.ecobee_vacation_slot_17
+                action_name: Remove
+              - entity: button.ecobee_vacation_slot_18
+                action_name: Remove
+              - entity: button.ecobee_vacation_slot_19
+                action_name: Remove
+              - entity: button.ecobee_vacation_slot_20
+                action_name: Remove
+              - entity: button.ecobee_vacation_slot_21
+                action_name: Remove
+              - entity: button.ecobee_vacation_slot_22
+                action_name: Remove
+              - entity: button.ecobee_vacation_slot_23
+                action_name: Remove
+              - entity: button.ecobee_vacation_slot_24
+                action_name: Remove

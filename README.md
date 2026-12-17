@@ -1,0 +1,253 @@
+# ecobee-legacy
+
+**Local server and Home Assistant bridge for the original ecobee Smart
+thermostat (EB-STAT-02), after ecobee's cloud dropped it.**
+
+The first-generation ecobee Smart thermostat from around 2009 (model
+EB-STAT-02, firmware "idtSmart") was controlled only through ecobee's cloud.
+Once that support ended, the thermostat still heats and cools but can no
+longer be viewed or changed remotely. ecobee-legacy answers the thermostat in
+the cloud's place, on your own network, and makes it a normal device in
+[Home Assistant](https://www.home-assistant.io/) through MQTT.
+
+What you get in Home Assistant:
+
+* current temperature, humidity, setpoints, and heating/cooling activity
+* mode (heat / cool / off) and setpoint changes, held for 2, 4 or 8 hours or
+  indefinitely, plus resume schedule
+* humidifier on/off and target humidity
+* vacations: schedule as many as you like with a start and end date and time,
+  see them listed, remove any of them
+* a ready-made dashboard
+
+No firmware changes and no opening of the thermostat: it just needs its server
+name redirected with DNS.
+
+> **Not affiliated with or endorsed by ecobee.** "ecobee" is a trademark of
+> ecobee Inc. and is used here only to say which thermostat this works with.
+> This software controls your heating and cooling. It is provided as is, with
+> no warranty, and you use it at your own risk.
+
+Newer ecobee thermostats (ecobee3, ecobee4, SmartThermostat, …) are a different
+product. Use Home Assistant's built-in
+[ecobee integration](https://www.home-assistant.io/integrations/ecobee/) for
+those.
+
+## Status
+
+This was developed on one EB-STAT-02 running firmware **3.3.0.707** with a
+furnace, central air and a humidifier. Verified on that device:
+
+* reading temperature, humidity and equipment state
+* switching between heat and off
+* holds
+* humidifier on/off and target
+* adding and removing vacations (13 at once)
+* changes made on the thermostat's screen showing up in Home Assistant
+
+**Not yet tested:**
+
+* switching to **cool** (developed in winter)
+* removing a vacation that was created on the thermostat's own screen
+* other firmware versions
+* heat pumps and multi-stage systems
+
+Reports and fixes are welcome. [docs/PROTOCOL.md](docs/PROTOCOL.md) describes
+everything known about how the thermostat talks to its server.
+
+## How it works
+
+```
+thermostat ──SSLv3 :8089──▶ tlsgw ──HTTP 127.0.0.1:8090──▶ bridge ──MQTT──▶ broker ◀── Home Assistant
+             (DNS: ts.ecobee.com → this host)
+```
+
+* **tlsgw** (`tlsgw/`) is a small C gateway. It accepts the thermostat's
+  SSLv3 connection and passes the plain HTTP to the bridge. It is built
+  against OpenSSL 1.0.2u, the last release with SSLv3, patched so the
+  connection setup carries nothing the thermostat rejects. It keeps the
+  thermostat's connection open, as ecobee's server did.
+* **bridge** (`bridge/bridge.py`, Python + paho-mqtt) answers the
+  thermostat's requests and keeps a copy of its settings in
+  `data/config.xml`. It publishes everything to Home Assistant with MQTT
+  discovery and sends your changes on the thermostat's next once-a-minute
+  check-in.
+
+## Requirements
+
+* A Linux host on the thermostat's network with **Docker** and Docker
+  Compose. Both containers use host networking.
+* **TCP port 8089** on that host reachable from the thermostat.
+* **DNS:** the thermostat must resolve **`ts.ecobee.com` to this host**. The
+  thermostat uses whatever DNS server your router gives it, so add a local
+  override there:
+  * dnsmasq (OpenWrt, UniFi, many routers): `address=/ts.ecobee.com/192.168.1.10`
+  * Pi-hole: *Local DNS → DNS Records*
+  * AdGuard Home: *Filters → DNS rewrites*
+
+  Replace the example address with your host's. The override has to survive
+  router reboots; how you make it permanent depends on the router.
+* **An MQTT broker** Home Assistant is connected to, for example the
+  Mosquitto add-on or a Mosquitto container.
+* The thermostat's **time zone** name, e.g. `America/New_York`. Hold and
+  vacation times are local time.
+
+## Setup
+
+```sh
+git clone <this repository> ecobee-legacy && cd ecobee-legacy
+./make-certs.sh                       # creates certs/ (keep certs/leaf.key private)
+cp .env.example .env && chmod 600 .env
+$EDITOR .env                          # TZ and the MQTT broker/user/password
+docker compose up -d --build
+docker compose logs -f bridge
+```
+
+The first build compiles OpenSSL and takes a few minutes.
+
+**MQTT account.** Create a user for the bridge on your broker:
+
+* Mosquitto add-on: add a Home Assistant user, or a login in the add-on's
+  configuration.
+* Plain Mosquitto:
+  ```sh
+  mosquitto_passwd -b /mosquitto/config/passwd ecobee '<password>'
+  ```
+  then reload Mosquitto.
+
+If the broker runs on another machine, set `MQTT_HOST` to its address.
+
+**Check it's working.** The thermostat retries its server every minute or so.
+Once DNS points at this host, the log shows:
+
+```
+POST /version/<id> -> error         (normal: this is the expected reply)
+GET /thermostat/<id> -> thermostat
+POST /thermostat/<id> -> error      (the thermostat uploaded its settings)
+```
+
+After that the thermostat checks in about every 60 s (`POST /status`; those
+check-ins aren't logged), and a device called **Ecobee thermostat** appears in
+Home Assistant.
+
+If nothing arrives:
+
+* Check that `ts.ecobee.com` resolves to this host from the thermostat's
+  network.
+* Check that nothing blocks port 8089.
+* Restart the thermostat to make it reconnect sooner.
+
+## Home Assistant
+
+The bridge uses MQTT discovery, so the device and all its entities appear
+automatically once Home Assistant's MQTT integration is connected to the same
+broker. Entity IDs are predictable (`climate.ecobee_thermostat`,
+`sensor.ecobee_temperature`, …) whatever you name the device.
+
+### Dashboard
+
+`homeassistant/dashboard.yaml` is a complete dashboard: current state,
+controls, humidifier, and vacations with a form and one Remove button per
+scheduled vacation. To install it:
+
+1. Put the file in your Home Assistant configuration directory, for example
+   as `dashboards/ecobee.yaml`. You can copy it, or with HA in Docker
+   bind-mount it so `git pull` updates it:
+
+   ```yaml
+   volumes:
+     - /path/to/ecobee-legacy/homeassistant:/config/ecobee-legacy:ro
+   ```
+
+2. Register it in `configuration.yaml` and restart Home Assistant:
+
+   ```yaml
+   lovelace:
+     dashboards:
+       ecobee-thermostat:           # URL; must contain a hyphen
+         mode: yaml
+         title: Thermostat
+         icon: mdi:thermostat
+         show_in_sidebar: true
+         filename: dashboards/ecobee.yaml   # or ecobee-legacy/dashboard.yaml
+   ```
+
+Or add only the cards you want to one of your own dashboards.
+
+### Entities
+
+| Entity | What it does |
+|---|---|
+| `climate.ecobee_thermostat` | Current temperature, mode (heat / cool / off), setpoint, heating/cooling activity. A setpoint change creates a *hold*. |
+| `select.ecobee_hold_duration` | How long a setpoint change lasts: 2, 4 or 8 hours, or indefinitely. |
+| `button.ecobee_resume_schedule` | Ends the hold and returns to the thermostat's program. |
+| `humidifier.ecobee_humidifier` | On/off and target humidity (15–50 %); shows whether it's running. On is the thermostat's "manual" mode. "Auto" is not offered, because it needs outdoor temperatures and no weather is sent. |
+| `datetime.ecobee_vacation_start` / `_end`, `number.ecobee_vacation_heat_setpoint` / `_cool_setpoint`, `button.ecobee_schedule_vacation` | The form for a new vacation. Times round to 15 minutes. If the start moves past the end, the end moves too, keeping the trip length. Overlapping or past vacations are refused. |
+| `button.ecobee_vacation_slot_1` … `_24` | One per scheduled vacation, named after it, e.g. "Wed Dec 23, 5:30 PM → Mon Jan 4 2027, 8:00 PM (50°–92°F)". **Pressing it removes that vacation**, with no confirmation. Unused slots are unavailable, and the dashboard hides them. |
+| `sensor.ecobee_vacation_notice` | The result of the last vacation add or remove, including why one was refused. |
+| Sensors | Temperature, humidity, heat and cool setpoints in effect, comfort setting (Home/Away/Sleep), active event, hold end, number of scheduled vacations (the list is in its attributes), sync status, last contact, connected, config revision. |
+| `button.ecobee_refresh_from_thermostat` | Re-reads the settings from the thermostat. It reconnects the thermostat, which takes about 2 minutes. |
+
+Temperatures are published in °F, the thermostat's own unit. Home Assistant
+converts them if your system uses °C.
+
+### How changes reach the thermostat
+
+* A change made in Home Assistant appears in HA immediately, and *Sync status*
+  reads "sending to thermostat". It goes out on the thermostat's next check-in,
+  within about 60 s. Changes made in the meantime are sent together.
+* Changes made on the thermostat itself are uploaded by the thermostat shortly
+  afterwards and show up in Home Assistant.
+* As a safety net, every 6 hours the bridge re-reads the full settings, which
+  briefly reconnects the thermostat.
+* If the thermostat doesn't pick up a change within 3 minutes, the bridge
+  reconnects it and sends the change during the reconnect.
+
+### MQTT topics
+
+These are for automations and scripts. The base topic is
+`ecobee/<thermostat id>/`; the id is in the `POST /version/<id>` log line.
+
+| Topic | Direction | Payload |
+|---|---|---|
+| `state` | bridge → | Retained JSON with everything the entities show |
+| `availability` | bridge → | `online` / `offline` |
+| `mode/set` | → bridge | `heat`, `cool`, `off` |
+| `target/set` | → bridge | °F, e.g. `70`; creates a hold for the selected duration |
+| `hold_duration/set` | → bridge | `2 hours`, `4 hours`, `8 hours`, `Indefinite` |
+| `resume` | → bridge | anything; ends the hold |
+| `humidifier/set` | → bridge | `ON` / `OFF` |
+| `humidity/set` | → bridge | 15–50 |
+| `vacation/start/set`, `vacation/end/set` | → bridge | ISO date-time, or `YYYY-MM-DD HH:MM` local |
+| `vacation/heat/set`, `vacation/cool/set` | → bridge | °F |
+| `vacation/add` | → bridge | empty = use the form; or JSON `{"start":"2027-03-01 08:00","end":"2027-03-08 18:00","heat":55,"cool":85}` |
+| `vacation/remove` | → bridge | `YYYY-MM-DD HH:MM\|YYYY-MM-DD HH:MM` (start\|end) |
+| `refresh` | → bridge | anything; re-read the settings from the thermostat |
+
+## Operation
+
+* **Logs:** `docker compose logs -f bridge`, and `… tlsgw` for the
+  connection side.
+* **Protocol debugging:** set `REQUEST_LOG_DIR=/data/requests` in `.env` and
+  run `docker compose up -d`. Every request and reply is then saved under
+  `data/requests/` (about 1,400 files a day).
+* **What to back up:** `certs/`, `.env` and `data/`. If `data/` is lost, it is
+  rebuilt from the thermostat's next upload.
+* **Updating:** `git pull && docker compose up -d --build`.
+* **If the server is down:** the thermostat keeps running its own program,
+  holds and vacations; only remote control and monitoring stop.
+
+## Security notes
+
+* **SSLv3 is obsolete and breakable.** This connection exists only because the
+  thermostat can do nothing better. Keep port 8089 on your LAN; never forward
+  it from the internet.
+* **No authentication between thermostat and server.** Anything on your LAN
+  that reaches port 8089 can talk to the bridge as if it were the thermostat.
+* **Remote access** goes through Home Assistant (Nabu Casa, a VPN such as
+  Tailscale, or a reverse proxy). Nothing in this project needs to be exposed.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The build downloads OpenSSL 1.0.2u, which is
+under the OpenSSL/SSLeay licenses.

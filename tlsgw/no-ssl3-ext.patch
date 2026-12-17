@@ -1,0 +1,13 @@
+--- ssl/t1_lib.c.orig
++++ ssl/t1_lib.c
+@@ -1685,8 +1685,8 @@
+     /*
+      * don't add extensions for SSLv3, unless doing secure renegotiation
+      */
+-    if (s->version == SSL3_VERSION && !s->s3->send_connection_binding)
+-        return orig;
++    if (s->version == SSL3_VERSION)
++        return orig; /* patched: never emit SSLv3 extensions */
+ 
+     ret += 2;
+     if (ret >= limit)

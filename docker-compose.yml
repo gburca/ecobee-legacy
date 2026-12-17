@@ -1,0 +1,27 @@
+# ecobee-legacy: local server + Home Assistant bridge for the original ecobee Smart
+# thermostat (EB-STAT-02). See README.md. Requires DNS: ts.ecobee.com -> this host.
+services:
+  tlsgw:
+    container_name: ecobee-tlsgw
+    build: ./tlsgw
+    image: ecobee-legacy-tlsgw
+    environment:
+      GW_IDLE: "600"                 # drop a silent thermostat session after 10 min
+    network_mode: host               # :8089 for the thermostat; 127.0.0.1:8099 control port
+    volumes:
+      - ./certs:/certs:ro            # created by ./make-certs.sh
+    restart: unless-stopped
+
+  bridge:
+    container_name: ecobee-bridge
+    build: ./bridge
+    image: ecobee-legacy-bridge
+    env_file: .env                   # MQTT settings, see .env.example
+    environment:
+      TZ: ${TZ:?set TZ in .env to the thermostat's time zone, e.g. America/New_York}
+    user: "${PUID:-1000}:${PGID:-1000}"   # must be able to write ./data
+    network_mode: host               # 127.0.0.1:8090 for tlsgw; reaches the MQTT broker
+    volumes:
+      - ./data:/data                 # bridge settings + last known thermostat config
+    depends_on: [tlsgw]
+    restart: unless-stopped
