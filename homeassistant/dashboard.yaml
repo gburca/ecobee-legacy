@@ -1,6 +1,7 @@
 # ecobee-legacy dashboard for Home Assistant (YAML mode). See README.md, "Home Assistant".
-# Vacation rows come from button.ecobee_vacation_slot_N: the bridge names each one after a
-# scheduled vacation; unused slots are unavailable and hidden.
+# Vacation tiles come from button.ecobee_vacation_slot_N: the bridge names each one after the
+# vacation's start and puts its end in the "until" attribute; unused slots are unavailable and
+# hidden. Tapping a tile removes that vacation, after a confirmation.
 # `name: {type: entity}` shows an entity's own name without the device name in front.
 # Buttons use `type: button` rows, because plain button-entity rows ignore action_name.
 title: Thermostat
@@ -99,277 +100,399 @@ views:
                   target: { entity_id: button.ecobee_schedule_vacation }
               - entity: sensor.ecobee_vacation_notice
                 name: Result
-          - type: entity-filter
+          - type: heading
+            heading: Scheduled vacations
+            heading_style: subtitle
+          - type: conditional
             grid_options: { columns: full }
-            show_empty: false
-            state_filter:
-              - operator: "!="
-                value: unavailable
+            conditions:
+              - condition: state
+                entity: sensor.ecobee_scheduled_vacations
+                state: "0"
             card:
-              type: entities
-              title: Scheduled vacations
-            entities:
-              - type: button
+              type: markdown
+              content: No vacations scheduled.
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_1
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_1 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
-              - type: button
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_1
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_1 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_1 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_2
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_2 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
-              - type: button
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_2
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_2 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_2 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_3
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_3 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
-              - type: button
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_3
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_3 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_3 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_4
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_4 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
-              - type: button
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_4
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_4 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_4 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_5
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_5 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
-              - type: button
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_5
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_5 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_5 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_6
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_6 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
-              - type: button
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_6
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_6 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_6 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_7
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_7 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
-              - type: button
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_7
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_7 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_7 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_8
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_8 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
-              - type: button
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_8
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_8 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_8 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_9
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_9 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
-              - type: button
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_9
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_9 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_9 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_10
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_10 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
-              - type: button
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_10
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_10 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_10 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_11
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_11 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
-              - type: button
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_11
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_11 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_11 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_12
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_12 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
-              - type: button
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_12
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_12 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_12 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_13
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_13 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
-              - type: button
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_13
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_13 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_13 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_14
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_14 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
-              - type: button
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_14
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_14 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_14 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_15
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_15 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
-              - type: button
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_15
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_15 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_15 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_16
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_16 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
-              - type: button
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_16
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_16 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_16 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_17
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_17 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
-              - type: button
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_17
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_17 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_17 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_18
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_18 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
-              - type: button
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_18
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_18 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_18 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_19
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_19 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
-              - type: button
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_19
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_19 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_19 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_20
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_20 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
-              - type: button
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_20
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_20 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_20 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_21
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_21 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
-              - type: button
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_21
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_21 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_21 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_22
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_22 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
-              - type: button
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_22
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_22 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_22 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_23
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_23 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
-              - type: button
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_23
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_23 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_23 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: conditional
+            grid_options: { columns: full }
+            conditions:
+              - condition: state
                 entity: button.ecobee_vacation_slot_24
-                name: { type: entity }
-                icon: mdi:airplane
-                action_name: Remove
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_vacation_slot_24 }
-                  confirmation:
-                    text: Remove this vacation from the thermostat?
+                state_not: unavailable
+            card:
+              type: tile
+              entity: button.ecobee_vacation_slot_24
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: until
+              tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_24 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }
+              icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_24 },
+                  confirmation: { text: "Remove this vacation from the thermostat?" } }

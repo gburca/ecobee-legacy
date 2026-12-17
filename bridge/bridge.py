@@ -756,20 +756,34 @@ def publish_discovery():
     disc("sensor", "notice", {"name": "Last vacation change", "icon": "mdi:message-text-outline",
                               "default_entity_id": "sensor.ecobee_vacation_notice",
                               "state_topic": st, "value_template": "{{ value_json.notice[:250] }}"})
-    # one "remove" button per scheduled vacation; unused slots are unavailable (hidden on the dashboard)
+    # One "remove" button per scheduled vacation; unused slots are unavailable (hidden on
+    # the dashboard). The name is the first line on the dashboard (the start); the "until"
+    # attribute is the second line (end and setpoints).
     vacs = v["vacations"]
+    attrs = {}
     for n in range(1, VAC_SLOTS + 1):
         x = vacs[n - 1] if n <= len(vacs) else None
         disc("button", f"vacation_slot_{n}", {
-            "name": vac_label(x) if x else f"Vacation slot {n}",
+            "name": f"{nice_dt(x['start'])} →" if x else f"Vacation slot {n}",
             "default_entity_id": f"button.ecobee_vacation_slot_{n}",
             "icon": "mdi:airplane" if x else "mdi:airplane-off",
             "command_topic": f"{b}/vacation/remove",
             "payload_press": f"{x['start']}|{x['end']}" if x else "none",
+            "json_attributes_topic": f"{b}/vacation/slot/{n}/attributes",
             "availability_mode": "all",
             "availability": [{"topic": f"{b}/availability"},
                              {"topic": f"{b}/vacation/slot/{n}/available"}]})
         MQ.publish(f"{b}/vacation/slot/{n}/available", "online" if x else "offline", retain=True)
+        attrs[n] = ({"until": f"{nice_dt(x['end'])} · {x['heat']:g}°–{x['cool']:g}°F",
+                     "start": x["start"], "end": x["end"], "label": vac_label(x)}
+                    if x else {"until": "", "start": None, "end": None, "label": None})
+
+    def send_attributes():
+        # Sent after HA has applied any rename: the attribute change makes open
+        # dashboards redraw the row, so they show the new name without a reload.
+        for n, a in attrs.items():
+            MQ.publish(f"{b}/vacation/slot/{n}/attributes", json.dumps(a), retain=True)
+    threading.Timer(3.0, send_attributes).start()
 
 def publish_state():
     if not ST.tstat_id or not MQ.is_connected():
