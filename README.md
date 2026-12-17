@@ -19,6 +19,8 @@ What you get in Home Assistant:
 * vacations: schedule as many as you like with a start and end date and time,
   see them listed, remove any of them
 * a ready-made dashboard
+* the thermostat's clock kept right, including daylight-saving changes (the
+  cloud used to do this)
 
 No firmware changes and no opening of the thermostat: it just needs its server
 name redirected with DNS.
@@ -202,6 +204,12 @@ converts them if your system uses °C.
   briefly reconnects the thermostat.
 * If the thermostat doesn't pick up a change within 3 minutes, the bridge
   reconnects it and sends the change during the reconnect.
+* **Clock:** the thermostat's local time is UTC plus an offset stored in its
+  settings, which ecobee's cloud kept up to date. Without it, the clock may be
+  stuck an hour off, so the schedule, holds and vacations run an hour off too.
+  The bridge checks every minute and sends the current offset for `TZ`, which
+  also handles daylight-saving changes within a minute of the switch. Set
+  `CLOCK_SYNC=0` in `.env` to turn this off.
 
 ### MQTT topics
 
