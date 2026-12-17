@@ -521,6 +521,14 @@ def vac_label(v):
             f"({v['heat']:g}°–{v['cool']:g}°F)")
 
 
+def vac_event_name(start, end):
+    """Name shown on the thermostat, which keeps 12 characters: 'Feb 1-14', 'Dec 23-Jan 4'."""
+    a = f"{start:%b} {start.day}"
+    b = str(end.day) if (end.year, end.month) == (start.year, start.month) else f"{end:%b} {end.day}"
+    name = f"{a}-{b}"
+    return name if len(name) <= 12 else name.replace(" ", "")
+
+
 def parse_local_dt(payload):
     """HA datetime entity sends ISO with an offset (usually UTC); legacy form is
     'YYYY-MM-DD HH:MM' local. Returns naive local time rounded to VAC_STEP_MIN."""
@@ -719,16 +727,23 @@ def publish_discovery():
                                "command_topic": f"{b}/refresh", "entity_category": "diagnostic"})
     # vacation scheduling form: start/end pickers, setpoints, "Schedule vacation"
     for gone in (("text", "vacation_start"), ("text", "vacation_end"),
-                 ("select", "vacation_selected"), ("button", "vacation_delete")):
+                 ("select", "vacation_selected"), ("button", "vacation_delete"),
+                 ("datetime", "vacation_start_dt"), ("datetime", "vacation_end_dt")):
         undisc(*gone)                       # entities from the first version of the bridge
     with ST.lock:
         vac_form_defaults()
+    # separate date and time pickers: a combined date-time row is too wide for a dashboard column
     for key, name in (("start", "Vacation start"), ("end", "Vacation end")):
-        disc("datetime", f"vacation_{key}_dt", {
-            "name": name, "timezone": LOCAL_TZ, "icon": "mdi:calendar-clock",
-            "default_entity_id": f"datetime.ecobee_vacation_{key}",
-            "state_topic": st, "value_template": f"{{{{ value_json.vac_form_iso.{key} }}}}",
-            "command_topic": f"{b}/vacation/{key}/set"})
+        disc("date", f"vacation_{key}_date", {
+            "name": f"{name} date", "icon": "mdi:calendar",
+            "default_entity_id": f"date.ecobee_vacation_{key}_date",
+            "state_topic": st, "value_template": f"{{{{ value_json.vac_form_iso.{key}[:10] }}}}",
+            "command_topic": f"{b}/vacation/{key}_date/set"})
+        disc("time", f"vacation_{key}_time", {
+            "name": f"{name} time", "icon": "mdi:clock-outline",
+            "default_entity_id": f"time.ecobee_vacation_{key}_time",
+            "state_topic": st, "value_template": f"{{{{ value_json.vac_form_iso.{key}[11:] }}}}",
+            "command_topic": f"{b}/vacation/{key}_time/set"})
     for key, name, lo, hi in (("heat", "Vacation heat setpoint", 45, 79),
                               ("cool", "Vacation cool setpoint", 65, 92)):
         disc("number", f"vacation_{key}", {
@@ -830,9 +845,19 @@ def on_message(_client, _ud, msg):
                 ST.hold_duration = payload
                 ST.save()
             publish_state()
-        elif sub in ("vacation/start/set", "vacation/end/set"):
-            key = sub.split("/")[1]
-            d = parse_local_dt(payload)
+        elif sub in ("vacation/start/set", "vacation/end/set",
+                     "vacation/start_date/set", "vacation/end_date/set",
+                     "vacation/start_time/set", "vacation/end_time/set"):
+            key, _, part = sub.split("/")[1].partition("_")
+            with ST.lock:
+                cur = datetime.datetime.strptime(ST.vac_form[key], "%Y-%m-%d %H:%M")
+            if part == "date":
+                day = datetime.date.fromisoformat(payload.strip()[:10])
+                d = parse_local_dt(f"{day} {cur:%H:%M}")
+            elif part == "time":
+                d = parse_local_dt(f"{cur:%Y-%m-%d} {payload.strip()[:5]}")
+            else:
+                d = parse_local_dt(payload)
             with ST.lock:
                 f = ST.vac_form
                 if key == "start":
@@ -879,7 +904,7 @@ def on_message(_client, _ud, msg):
                     if f["start"] < x["end"] and x["start"] < f["end"]:
                         raise ValueError(f"overlaps {vac_label(x)}")
                     # (the thermostat would honour only one of two overlapping vacations)
-                queue_op({"op": "vacation_add", "name": f"Vac {start:%m%d}",
+                queue_op({"op": "vacation_add", "name": vac_event_name(start, end),
                           "start": f["start"], "end": f["end"], "heat": heat, "cool": cool})
                 notice = f"Added {vac_label({**f, 'heat': heat / 10, 'cool': cool / 10})}"
             except (ValueError, KeyError) as e:

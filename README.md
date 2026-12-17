@@ -184,7 +184,7 @@ Or add only the cards you want to one of your own dashboards.
 | `select.ecobee_hold_duration` | How long a setpoint change lasts: 2, 4 or 8 hours, or indefinitely. |
 | `button.ecobee_resume_schedule` | Ends the hold and returns to the thermostat's program. |
 | `humidifier.ecobee_humidifier` | On/off and target humidity (15–50 %); shows whether it's running. On is the thermostat's "manual" mode. "Auto" is not offered, because it needs outdoor temperatures and no weather is sent. |
-| `datetime.ecobee_vacation_start` / `_end`, `number.ecobee_vacation_heat_setpoint` / `_cool_setpoint`, `button.ecobee_schedule_vacation` | The form for a new vacation. Times round to 15 minutes. If the start moves past the end, the end moves too, keeping the trip length. Overlapping or past vacations are refused. |
+| `date.ecobee_vacation_start_date` / `time.ecobee_vacation_start_time`, `date.ecobee_vacation_end_date` / `time.ecobee_vacation_end_time`, `number.ecobee_vacation_heat_setpoint` / `_cool_setpoint`, `button.ecobee_schedule_vacation` | The form for a new vacation. Times round to 15 minutes. If the start moves past the end, the end moves too, keeping the trip length. Overlapping or past vacations are refused. |
 | `button.ecobee_vacation_slot_1` … `_24` | One per scheduled vacation, named after it, e.g. "Wed Dec 23, 5:30 PM → Mon Jan 4 2027, 8:00 PM (50°–92°F)". **Pressing it removes that vacation**, with no confirmation. Unused slots are unavailable, and the dashboard hides them. |
 | `sensor.ecobee_vacation_notice` | The result of the last vacation add or remove, including why one was refused. |
 | Sensors | Temperature, humidity, heat and cool setpoints in effect, comfort setting (Home/Away/Sleep), active event, hold end, number of scheduled vacations (the list is in its attributes), sync status, last contact, connected, config revision. |
@@ -227,6 +227,8 @@ These are for automations and scripts. The base topic is
 | `humidifier/set` | → bridge | `ON` / `OFF` |
 | `humidity/set` | → bridge | 15–50 |
 | `vacation/start/set`, `vacation/end/set` | → bridge | ISO date-time, or `YYYY-MM-DD HH:MM` local |
+| `vacation/start_date/set`, `vacation/end_date/set` | → bridge | `YYYY-MM-DD` (keeps the time) |
+| `vacation/start_time/set`, `vacation/end_time/set` | → bridge | `HH:MM[:SS]` (keeps the date) |
 | `vacation/heat/set`, `vacation/cool/set` | → bridge | °F |
 | `vacation/add` | → bridge | empty = use the form; or JSON `{"start":"2027-03-01 08:00","end":"2027-03-08 18:00","heat":55,"cool":85}` |
 | `vacation/remove` | → bridge | `YYYY-MM-DD HH:MM\|YYYY-MM-DD HH:MM` (start\|end) |

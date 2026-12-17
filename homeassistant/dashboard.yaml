@@ -9,7 +9,7 @@ views:
     path: thermostat
     icon: mdi:thermostat
     type: sections
-    max_columns: 4
+    max_columns: 3
     sections:
       - type: grid
         cards:
@@ -70,7 +70,6 @@ views:
               - entity: sensor.ecobee_sync_status
                 name: { type: entity }
       - type: grid
-        column_span: 2            # room for the date + time (AM/PM) pickers
         cards:
           - type: heading
             heading: Vacations
@@ -78,10 +77,14 @@ views:
             title: Schedule a vacation
             grid_options: { columns: full }
             entities:
-              - entity: datetime.ecobee_vacation_start
-                name: Leave
-              - entity: datetime.ecobee_vacation_end
-                name: Return
+              - entity: date.ecobee_vacation_start_date
+                name: Leave on
+              - entity: time.ecobee_vacation_start_time
+                name: at
+              - entity: date.ecobee_vacation_end_date
+                name: Return on
+              - entity: time.ecobee_vacation_end_time
+                name: at
               - entity: number.ecobee_vacation_heat_setpoint
                 name: Heat to
               - entity: number.ecobee_vacation_cool_setpoint
