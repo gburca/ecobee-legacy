@@ -733,6 +733,7 @@ def publish_discovery():
         "entity_category": "diagnostic"})
     disc("select", "hold_duration", {
         "name": "Hold duration", "options": list(HOLD_DURATIONS), "state_topic": st,
+        "entity_category": "config",
         "value_template": "{{ value_json.hold_duration }}",
         "command_topic": f"{b}/hold_duration/set", "icon": "mdi:timer-outline"})
     disc("button", "resume", {"name": "Resume schedule", "command_topic": f"{b}/resume",
@@ -749,25 +750,26 @@ def publish_discovery():
     # separate date and time pickers: a combined date-time row is too wide for a dashboard column
     for key, name in (("start", "Vacation start"), ("end", "Vacation end")):
         disc("date", f"vacation_{key}_date", {
-            "name": f"{name} date", "icon": "mdi:calendar",
+            "name": f"{name} date", "icon": "mdi:calendar", "entity_category": "config",
             "default_entity_id": f"date.ecobee_vacation_{key}_date",
             "state_topic": st, "value_template": f"{{{{ value_json.vac_form_iso.{key}[:10] }}}}",
             "command_topic": f"{b}/vacation/{key}_date/set"})
         disc("time", f"vacation_{key}_time", {
-            "name": f"{name} time", "icon": "mdi:clock-outline",
+            "name": f"{name} time", "icon": "mdi:clock-outline", "entity_category": "config",
             "default_entity_id": f"time.ecobee_vacation_{key}_time",
             "state_topic": st, "value_template": f"{{{{ value_json.vac_form_iso.{key}[11:] }}}}",
             "command_topic": f"{b}/vacation/{key}_time/set"})
     for key, name, lo, hi in (("heat", "Vacation heat setpoint", 45, 79),
                               ("cool", "Vacation cool setpoint", 65, 92)):
         disc("number", f"vacation_{key}", {
-            "name": name, "min": lo, "max": hi, "step": 1, "mode": "box",
+            "name": name, "min": lo, "max": hi, "step": 1, "mode": "box", "entity_category": "config",
             "unit_of_measurement": "°F", "state_topic": st,
             "value_template": f"{{{{ value_json.vac_form.{key} }}}}",
             "command_topic": f"{b}/vacation/{key}/set"})
-    disc("button", "vacation_add", {"name": "Schedule vacation",
+    disc("button", "vacation_add", {"name": "Schedule vacation", "entity_category": "config",
                                     "command_topic": f"{b}/vacation/add", "icon": "mdi:airplane-plus"})
     disc("sensor", "notice", {"name": "Last vacation change", "icon": "mdi:message-text-outline",
+                              "entity_category": "diagnostic",
                               "default_entity_id": "sensor.ecobee_vacation_notice",
                               "state_topic": st, "value_template": "{{ value_json.notice[:250] }}"})
     # One "remove" button per scheduled vacation; unused slots are unavailable (hidden on
@@ -780,6 +782,7 @@ def publish_discovery():
         disc("button", f"vacation_slot_{n}", {
             "name": f"{nice_dt(x['start'])} →" if x else f"Vacation slot {n}",
             "default_entity_id": f"button.ecobee_vacation_slot_{n}",
+            "entity_category": "config",     # dashboard plumbing: keep off auto-generated pages
             "icon": "mdi:airplane" if x else "mdi:airplane-off",
             "command_topic": f"{b}/vacation/remove",
             "payload_press": f"{x['start']}|{x['end']}" if x else "none",
