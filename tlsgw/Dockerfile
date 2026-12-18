@@ -11,8 +11,8 @@ COPY no-ssl3-ext.patch /tmp/no-ssl3-ext.patch
 RUN patch -p0 < /tmp/no-ssl3-ext.patch
 RUN ./config no-shared no-asm --prefix=/opt/ossl --openssldir=/opt/ossl/ssl \
  && make -j"$(nproc)" >/dev/null && make install_sw >/dev/null
-COPY tlsgw.c /tmp/tlsgw.c
-RUN gcc -O2 -I/opt/ossl/include /tmp/tlsgw.c -o /opt/ossl/bin/tlsgw \
+COPY tlsgw.cpp /tmp/tlsgw.cpp
+RUN g++ -std=c++20 -O2 -Wall -Wextra -I/opt/ossl/include /tmp/tlsgw.cpp -o /opt/ossl/bin/tlsgw \
         /opt/ossl/lib/libssl.a /opt/ossl/lib/libcrypto.a -ldl -lpthread
 
 FROM debian:bookworm-slim
