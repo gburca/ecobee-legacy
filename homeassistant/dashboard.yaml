@@ -542,30 +542,27 @@ views:
                   confirmation: { text: "Remove this vacation from the thermostat?" } }
           - type: heading
             heading: Schedule
-          # A block switches to a comfort setting at "From" and back to whatever the schedule
-          # was going to run at "Until". Until = From adds a single change with no end.
+          # Like the thermostat's own schedule screen: pick the day(s), then when each
+          # comfort setting starts, or Disabled. Each change goes to the thermostat
+          # right away. "Varies" means the chosen days differ.
           - type: entities
-            title: Add to the schedule
             grid_options: { columns: full }
             entities:
-              - entity: select.ecobee_schedule_days
-                name: Days
-              - entity: time.ecobee_schedule_from
-                name: From
-              - entity: time.ecobee_schedule_until
-                name: Until
-              - entity: select.ecobee_schedule_comfort_setting
-                name: Comfort setting
-              - type: button
-                entity: button.ecobee_add_to_schedule
-                name: Add this block
-                action_name: Add
-                tap_action:
-                  action: perform-action
-                  perform_action: button.press
-                  target: { entity_id: button.ecobee_add_to_schedule }
+              - entity: select.ecobee_schedule_day
+                name: Day
+              - entity: select.ecobee_schedule_home
+                name: I come home at
+              - entity: select.ecobee_schedule_sleep
+                name: I go to sleep at
+              - entity: select.ecobee_schedule_wakeup
+                name: I wake up at
+              - entity: select.ecobee_schedule_away
+                name: I leave home at
               - entity: sensor.ecobee_last_schedule_change
                 name: Result
+          - type: heading
+            heading: The whole week
+            heading_style: subtitle
           - type: conditional
             grid_options: { columns: full }
             conditions: [{ entity: button.ecobee_schedule_slot_1, state_not: unavailable }]

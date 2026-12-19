@@ -164,7 +164,7 @@ class State:
         self.hold_duration = "2 hours"
         self.vac_form = {"start": "", "end": "", "heat": 55.0, "cool": 85.0}
         self.notice = ""                # result of the last vacation command, shown in HA
-        self.sched_form = {"days": "Weekdays", "start": "08:00", "end": "17:00", "comfort": ""}
+        self.sched_day = "Monday"       # day(s) the schedule pickers show and edit
         self.sched_notice = ""          # result of the last schedule command
         self.load()
 
@@ -174,7 +174,7 @@ class State:
             self.tstat_id = s.get("tstat_id")
             self.hold_duration = s.get("hold_duration", self.hold_duration)
             self.vac_form.update(s.get("vac_form", {}))
-            self.sched_form.update(s.get("sched_form", {}))
+            self.sched_day = s.get("sched_day", self.sched_day)
             self.versions = s.get("versions", {})
             self.push_ops = s.get("push_ops", [])     # undelivered edits survive a restart
             if self.push_ops:
@@ -195,7 +195,7 @@ class State:
     def save(self):
         tmp = os.path.join(STATE_DIR, "bridge.json.tmp")
         json.dump({"tstat_id": self.tstat_id, "hold_duration": self.hold_duration,
-                   "vac_form": self.vac_form, "sched_form": self.sched_form,
+                   "vac_form": self.vac_form, "sched_day": self.sched_day,
                    "versions": self.versions,
                    "push_ops": self.push_ops}, open(tmp, "w"))
         os.replace(tmp, os.path.join(STATE_DIR, "bridge.json"))
@@ -305,16 +305,19 @@ def apply_op(cfg, op):
         cfg = set_field(cfg, "humidity", str(op["value"]))
     elif kind == "comfort_temps":
         cfg = sched.set_comfort_temps(cfg, op["ref"], op["heat"], op["cool"])
-    elif kind in ("schedule_block", "schedule_remove"):
+    elif kind in ("schedule_time", "schedule_remove"):
         if op.get("ref") and op["ref"] not in {c["ref"] for c in sched.comfort_settings(cfg)}:
             raise ValueError(f"no comfort setting {op['ref']!r}")
         wk = sched.week(sched.parse_periods(cfg))
         if not wk:
             raise ValueError("no schedule in config")
-        if kind == "schedule_block":
-            wk = sched.paint(wk, op["days"], op["start"], op.get("end"), op["ref"])
+        wk = sched.normalize(wk)
+        if kind == "schedule_time":
+            wk, _ = sched.set_time(wk, op["days"], op["ref"], op["minute"])
         else:
             wk = sched.remove(wk, op["minute"], op["days"])
+        if not wk:
+            raise ValueError("the schedule would be empty")
         cfg = sched.replace_periods(cfg, wk)
     elif kind == "utc_offset":
         cfg = set_field(cfg, "timeZoneOffsetMinutes", str(op["minutes"]))
@@ -607,12 +610,28 @@ def vac_form_defaults():
         f["end"] = fmt_dt((start + datetime.timedelta(days=7)).replace(hour=18, minute=0))
 
 
-def sched_form_view(comforts):
-    f = dict(ST.sched_form)
-    names = [c["name"] for c in comforts]
-    if names and f.get("comfort") not in names:
-        f["comfort"] = "Away" if "Away" in names else names[0]
-    return f
+# The thermostat's day screen: one start time per comfort setting, or "Disabled".
+SCHED_PROMPTS = {"home": "I come home at", "sleep": "I go to sleep at",
+                 "wakeup": "I wake up at", "away": "I leave home at"}
+DISABLED, VARIES = "Disabled", "Varies"
+TIME_CHOICES = [DISABLED] + [sched.time_label(m) for m in range(0, sched.DAY_MIN, sched.STEP_MIN)]
+
+
+def sched_prompt(c):
+    return SCHED_PROMPTS.get(c["ref"], f"{c['name']} starts at")
+
+
+def sched_times_view(cfg, comforts):
+    """{climateRef: start time label, "Disabled", or "Varies" when the chosen days differ}."""
+    wk = sched.normalize(sched.week(sched.parse_periods(cfg)))
+    days = sched.DAY_CHOICES.get(ST.sched_day, [0])
+    per_day = [sched.day_times(wk, d) for d in days]
+    out = {}
+    for c in comforts:
+        ts = {t.get(c["ref"]) for t in per_day}
+        t = ts.pop() if len(ts) == 1 else VARIES
+        out[c["ref"]] = t if t == VARIES else DISABLED if t is None else sched.time_label(t)
+    return out
 
 
 def half_hour(payload):
@@ -689,7 +708,8 @@ def view():
             "comforts": [{"ref": c["ref"], "name": c["name"], "heat": F10(c["heat"]),
                           "cool": F10(c["cool"])} for c in comforts],
             "schedule": schedule_rows(cfg, comforts),
-            "sched_form": sched_form_view(comforts), "sched_notice": ST.sched_notice,
+            "sched_day": ST.sched_day, "sched_times": sched_times_view(cfg, comforts),
+            "sched_notice": ST.sched_notice,
             "humidifier_mode": field(cfg, "humidifierMode") if cfg else None,
             "humidifier_state": ("OFF" if not cfg or field(cfg, "humidifierMode") == "off"
                                  else "ON"),
@@ -903,26 +923,26 @@ def publish_program_discovery(b, st, v):
                 "availability_mode": "all",
                 "availability": [{"topic": f"{b}/availability"},
                                  {"topic": f"{b}/comfort/slot/{n}/available"}]})
-    names = [c["name"] for c in comforts]
-    disc("select", "schedule_days", {
-        "name": "Schedule days", "options": list(sched.DAY_CHOICES), "entity_category": "config",
+    # The schedule, edited like the thermostat's day screen: pick the day(s), then a
+    # start time (or "Disabled") for each comfort setting. Changes apply right away.
+    for comp, obj in (("select", "schedule_days"), ("time", "schedule_start"),
+                      ("time", "schedule_end"), ("select", "schedule_comfort"),
+                      ("button", "schedule_add")):
+        undisc(comp, obj)                  # the earlier From/Until form
+    disc("select", "schedule_day", {
+        "name": "Schedule day", "options": list(sched.DAY_CHOICES),
+        "default_entity_id": "select.ecobee_schedule_day", "entity_category": "config",
         "icon": "mdi:calendar-week", "state_topic": st,
-        "value_template": "{{ value_json.sched_form.days }}",
-        "command_topic": f"{b}/schedule/days/set"})
-    for key, name in (("start", "Schedule from"), ("end", "Schedule until")):
-        disc("time", f"schedule_{key}", {
-            "name": name, "icon": "mdi:clock-outline", "entity_category": "config",
-            "state_topic": st, "value_template": f"{{{{ value_json.sched_form.{key} }}}}:00",
-            "command_topic": f"{b}/schedule/{key}/set"})
-    if names:
-        disc("select", "schedule_comfort", {
-            "name": "Schedule comfort setting", "options": names, "entity_category": "config",
-            "icon": "mdi:home-thermometer-outline", "state_topic": st,
-            "value_template": "{{ value_json.sched_form.comfort }}",
-            "command_topic": f"{b}/schedule/comfort/set"})
-    disc("button", "schedule_add", {"name": "Add to schedule", "entity_category": "config",
-                                    "icon": "mdi:calendar-plus",
-                                    "command_topic": f"{b}/schedule/add"})
+        "value_template": "{{ value_json.sched_day }}",
+        "command_topic": f"{b}/schedule/day/set"})
+    for c in comforts:
+        ref = c["ref"]
+        disc("select", f"schedule_time_{ref}", {
+            "name": sched_prompt(c), "options": TIME_CHOICES + [VARIES],
+            "default_entity_id": f"select.ecobee_schedule_{ref}", "entity_category": "config",
+            "icon": "mdi:clock-outline", "state_topic": st,
+            "value_template": f"{{{{ value_json.sched_times.{ref} | default('{DISABLED}') }}}}",
+            "command_topic": f"{b}/schedule/time/{ref}/set"})
     disc("sensor", "schedule_notice", {
         "name": "Last schedule change", "icon": "mdi:message-text-outline",
         "entity_category": "diagnostic", "state_topic": st,
@@ -965,7 +985,6 @@ def on_connect(client, _ud, _flags, rc, _props=None):
     client.subscribe("ecobee/+/+/set")
     client.subscribe("ecobee/+/+/+/set")
     client.subscribe("ecobee/+/+/+/+/set")
-    client.subscribe("ecobee/+/schedule/add")
     client.subscribe("ecobee/+/schedule/remove")
     client.subscribe("ecobee/+/resume")
     client.subscribe("ecobee/+/refresh")
@@ -1040,50 +1059,57 @@ def on_message(_client, _ud, msg):
                 cool, heat = val, min(heat, val - COMFORT_MIN_GAP)
             if (heat, cool) != (int(round(c["heat"] * 10)), int(round(c["cool"] * 10))):
                 queue_op({"op": "comfort_temps", "ref": c["ref"], "heat": heat, "cool": cool})
-        elif sub in ("schedule/days/set", "schedule/comfort/set",
-                     "schedule/start/set", "schedule/end/set"):
-            key = sub.split("/")[1]
-            if key == "days" and payload not in sched.DAY_CHOICES:
-                raise ValueError(f"unknown days {payload!r}")
-            if key == "comfort" and payload not in [c["name"] for c in v["comforts"]]:
-                raise ValueError(f"unknown comfort setting {payload!r}")
-            if key in ("start", "end"):
-                payload = "{:02d}:{:02d}".format(*divmod(half_hour(payload), 60))
+        elif sub == "schedule/day/set":
+            if payload not in sched.DAY_CHOICES:
+                raise ValueError(f"unknown day {payload!r}")
             with ST.lock:
-                ST.sched_form[key] = payload
+                ST.sched_day = payload
                 ST.save()
             publish_state()
-        elif sub == "schedule/add":
-            f = dict(v["sched_form"])
-            if payload.startswith("{"):          # scripts may pass the whole entry
-                f.update(json.loads(payload))
+        elif sub == "schedule/set" or (sub.startswith("schedule/time/") and sub.endswith("/set")):
+            if sub == "schedule/set":           # scripts: {"days", "comfort", "time"}
+                req = json.loads(payload)
+                day_choice, comfort, when = req.get("days"), req.get("comfort"), req.get("time")
+            else:
+                day_choice, comfort, when = v["sched_day"], sub.split("/")[2], payload
             try:
-                c = next((c for c in v["comforts"] if c["name"] == f.get("comfort")), None)
+                c = next((c for c in v["comforts"]
+                          if comfort in (c["ref"], c["name"])), None)
                 if not c:
-                    raise ValueError(f"no comfort setting {f.get('comfort')!r}")
-                if f.get("days") not in sched.DAY_CHOICES:
-                    raise ValueError(f"unknown days {f.get('days')!r}")
-                days = list(sched.DAY_CHOICES[f["days"]])
-                start, end = half_hour(f["start"]), half_hour(f["end"])
-                op = {"op": "schedule_block", "days": days, "start": start,
-                      "end": None if end == start else end, "ref": c["ref"]}
+                    raise ValueError(f"no comfort setting {comfort!r}")
+                if day_choice not in sched.DAY_CHOICES:
+                    raise ValueError(f"unknown days {day_choice!r}")
+                days = list(sched.DAY_CHOICES[day_choice])
+                if when == VARIES:
+                    raise ValueError("pick a time or Disabled")
+                if when in (None, "", DISABLED, "null"):
+                    minute = None
+                elif when in TIME_CHOICES:
+                    minute = TIME_CHOICES.index(when) - 1
+                    minute *= sched.STEP_MIN
+                else:
+                    minute = half_hour(when)
+                op = {"op": "schedule_time", "days": days, "ref": c["ref"], "minute": minute}
                 with ST.lock:
                     cur = ST.push_cfg or ST.config
+                    wk = sched.normalize(sched.week(sched.parse_periods(cur)))
+                    _, clashes = sched.set_time(wk, days, c["ref"], minute)
                     new = apply_op(cur, op)
                 rows = sched.entries(new)
                 if len(rows) > SCHED_SLOTS:
                     raise ValueError(f"the schedule would have more than {SCHED_SLOTS} entries")
-                when = (f"{sched.time_label(start)}" if end == start else
-                        f"{sched.time_label(start)}–{sched.time_label(end)}")
-                what = f"{c['name']} {sched.days_label(days)}, {when}"
+                what = f"{sched.days_label(days)}: {c['name']} " + (
+                    f"at {sched.time_label(minute)}" if minute is not None else "disabled")
                 if sched.entries(cur) == rows:
-                    notice = f"No change: the schedule already has {what}"
+                    notice = f"No change: {what}"
                 else:
                     queue_op(op)
-                    notice = f"Added {what}"
-            except (ValueError, KeyError) as e:
-                notice = f"Not added: {e}"
-            log.info("schedule add: %s", notice)
+                    names = {x["ref"]: x["name"] for x in v["comforts"]}
+                    lost = sorted({names.get(r, r) for _d, r in clashes})
+                    notice = what + (f"; replaces {', '.join(lost)} at that time" if lost else "")
+            except (ValueError, KeyError, TypeError) as e:
+                notice = f"Not changed: {e}"
+            log.info("schedule: %s", notice)
             with ST.lock:
                 ST.sched_notice = notice
             publish_state()

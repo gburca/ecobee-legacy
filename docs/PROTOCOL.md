@@ -233,6 +233,12 @@ that starts then. The thermostat writes one period per (time, comfort
 setting) pair with every day that shares it set to `true`, and gives every
 day an entry at minute 0. Times are on half hours.
 
+The thermostat's own schedule screen shows one day at a time, with a start
+time or "Disabled" for each comfort setting ("I wake up at", "I leave home
+at", "I come home at", "I go to sleep at"). In the XML, a disabled comfort
+setting simply has no period on that day, and the minute-0 entry carries on
+whatever ran at the end of the evening before.
+
 * **Changing a comfort setting's setpoints (*verified*):** edit `heatTemp` /
   `coolTemp` in the full config pushed on `/status`. The thermostat's next
   upload has the new values.

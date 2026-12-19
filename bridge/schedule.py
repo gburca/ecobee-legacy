@@ -6,13 +6,14 @@ days, use this climateRef". The device writes one period per (time, comfort
 setting) pair, with every day that shares it marked true, and always has an
 entry at midnight for each day.
 
-Edits work on a flat view of the week: a mapping from minute-of-week
-(0 = Monday 00:00) to climateRef, read circularly (Sunday night runs into
-Monday morning). After an edit, a day left without a midnight entry gets one
-that continues the evening before, entries that change nothing are dropped,
-and the result is grouped back into periods the way the device writes them.
-A midnight entry that merely continues the evening before is not shown in
-Home Assistant.
+The thermostat's own screen shows one day at a time, with a start time (or
+"Disabled") for each comfort setting: "I wake up at", "I leave home at", "I
+come home at", "I go to sleep at". Edits here work the same way, on a flat
+view of the week: a mapping from minute-of-week (0 = Monday 00:00) to
+climateRef, read circularly (Sunday night runs into Monday morning). Setting
+a comfort setting's time on a day replaces the time it had that day;
+disabling it removes it. A midnight entry that only continues the evening
+before is not a start time: it is re-derived after every edit and not shown.
 """
 import re
 
@@ -24,8 +25,8 @@ STEP_MIN = 30                       # ecobee schedules work in half hours
 
 # Day choices offered in Home Assistant, and the days each one covers.
 DAY_CHOICES = {
-    "Every day": range(7), "Weekdays": range(5), "Weekends": range(5, 7),
     **{name.capitalize(): [i] for i, name in enumerate(DAYS)},
+    "Weekdays": range(5), "Weekends": range(5, 7), "Every day": range(7),
 }
 
 CLIMATES_RE = re.compile(r"<climates>.*?</climates>", re.S)
@@ -99,21 +100,21 @@ def in_effect(wk, t):
     return wk[max(before)] if before else wk[max(wk)]
 
 
-def normalize(wk):
-    """Give every day a midnight entry (continuing the evening before, if it has
-    none) and drop daytime entries that change nothing."""
-    out = dict(wk)
+def carried(wk):
+    """Days whose midnight entry only continues the evening before."""
+    return {d for d in range(7) if d * DAY_MIN in wk
+            and wk[d * DAY_MIN] == in_effect(wk, d * DAY_MIN - 1)}
+
+
+def normalize(wk, carry=()):
+    """Re-derive the midnight entries of the `carry` days, and give any day without a
+    midnight entry one that continues the evening before."""
+    out = {k: v for k, v in wk.items() if not (k % DAY_MIN == 0 and k // DAY_MIN in carry)}
     if not out:
         return out
-    for d in range(7):
-        if d * DAY_MIN not in out:
-            out[d * DAY_MIN] = in_effect(out, d * DAY_MIN)
-    prev = in_effect(out, -1)        # what runs at the end of Sunday
-    for k in sorted(out):
-        if k % DAY_MIN and out[k] == prev:
-            del out[k]
-        else:
-            prev = out[k]
+    fill = {d * DAY_MIN: in_effect(out, d * DAY_MIN) for d in range(7)
+            if d * DAY_MIN not in out}
+    out.update(fill)
     return out
 
 
@@ -126,36 +127,43 @@ def group(wk):
                   key=lambda p: (p[0], min(p[1])))
 
 
-def paint(wk, days, start, end, ref):
-    """Run `ref` from `start` to `end` (minutes of the day; an end at or before the start
-    runs past midnight) on each of `days`; afterwards the schedule resumes whatever it
-    was going to run. With end=None, only switch to `ref` at `start`."""
-    out = dict(wk)
-    spans = []
-    for d in days:
-        a = d * DAY_MIN + start
-        if end is None:
-            spans.append((a, None, None))
+def day_times(wk, day):
+    """{climateRef: minute} the way the thermostat's day screen shows it: when each
+    comfort setting starts that day (the first time, if more than one)."""
+    carry = carried(wk)
+    out = {}
+    for k in sorted(k for k in wk if k // DAY_MIN == day):
+        if k % DAY_MIN == 0 and day in carry:
             continue
-        length = (end - start) % DAY_MIN or DAY_MIN
-        b = a + length
-        spans.append((a, b, in_effect(wk, b)))     # what was due to run at the end
-    for a, b, _ in spans:
-        if b is not None:
-            for k in list(out):
-                if a <= k < b or (b > WEEK_MIN and k < b - WEEK_MIN):
-                    del out[k]
-    for a, b, after in spans:
-        out[a % WEEK_MIN] = ref
-        if b is not None and (b % WEEK_MIN) not in out:
-            out[b % WEEK_MIN] = after
-    return normalize(out)
+        out.setdefault(wk[k], k % DAY_MIN)
+    return out
+
+
+def set_time(wk, days, ref, minute):
+    """On each of `days`, start `ref` at `minute` (minutes of the day), replacing any
+    other start time it had that day; minute=None disables it for those days.
+    Returns (new week, {(day, replaced climateRef)}) for entries at the same time."""
+    carry = carried(wk)
+    out = dict(wk)
+    clashes = set()
+    for d in days:
+        for k in [k for k, v in out.items() if k // DAY_MIN == d and v == ref]:
+            del out[k]
+        if minute is not None:
+            k = d * DAY_MIN + minute
+            if k in out and not (minute == 0 and d in carry):
+                clashes.add((d, out[k]))
+            out[k] = ref
+            if minute == 0:
+                carry.discard(d)
+    return normalize(out, carry), clashes
 
 
 def remove(wk, minute, days):
     """Drop the entries at `minute` on `days`; the comfort setting before them carries on."""
+    carry = carried(wk)
     out = {k: v for k, v in wk.items() if not (k % DAY_MIN == minute and k // DAY_MIN in days)}
-    return normalize(out)
+    return normalize(out, carry)
 
 
 def render(periods, indent):
@@ -209,7 +217,8 @@ def entries(cfg):
     """The schedule as shown in Home Assistant: every change, leaving out midnight
     entries that just continue the evening before."""
     wk = normalize(week(parse_periods(cfg)))
-    shown = {k: v for k, v in wk.items() if k % DAY_MIN or v != in_effect(wk, k - 1)}
+    carry = carried(wk)
+    shown = {k: v for k, v in wk.items() if k % DAY_MIN or k // DAY_MIN not in carry}
     return [{"minute": minute, "days": sorted(days), "ref": ref,
              "label": f"{days_label(days)}, {time_label(minute)}"}
             for minute, days, ref in group(shown)]

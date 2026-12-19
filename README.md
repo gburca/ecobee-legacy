@@ -17,8 +17,9 @@ What you get in Home Assistant:
   indefinitely, plus resume schedule
 * comfort settings (Home, Away, Sleep, ...): switch to one from a dropdown on
   the thermostat card, and edit each one's heat and cool setpoints
-* the weekly schedule: see when each comfort setting starts, add blocks such
-  as "Away, Mon–Fri, 8:00 AM–5:00 PM", and remove entries
+* the weekly schedule, edited like the thermostat's own schedule screen: pick
+  a day (or weekdays, weekends, every day), then set when you wake up, leave
+  home, come home and go to sleep, or disable any of them
 * humidifier on/off and target humidity
 * vacations: schedule as many as you like with a start and end date and time,
   see them listed, remove any of them
@@ -155,8 +156,9 @@ broker. Entity IDs are predictable (`climate.ecobee_thermostat`,
 `homeassistant/dashboard.yaml` is a complete dashboard: current state,
 controls (including a comfort-setting dropdown), humidifier, vacations with a
 form and one Remove button per scheduled vacation, and the program: comfort
-setting setpoints and the weekly schedule, with a form for adding blocks and
-one Remove button per schedule entry. To install it:
+setting setpoints and the weekly schedule, with the day and start-time
+pickers and a list of the whole week (one Remove button per entry). To
+install it:
 
 1. Put the file in your Home Assistant configuration directory, for example
    as `dashboards/ecobee.yaml`. You can copy it, or with HA in Docker
@@ -193,9 +195,10 @@ Or add only the cards you want to one of your own dashboards.
 | `date.ecobee_vacation_start_date` / `time.ecobee_vacation_start_time`, `date.ecobee_vacation_end_date` / `time.ecobee_vacation_end_time`, `number.ecobee_vacation_heat_setpoint` / `_cool_setpoint`, `button.ecobee_schedule_vacation` | The form for a new vacation. Times round to 15 minutes. If the start moves past the end, the end moves too, keeping the trip length. Overlapping or past vacations are refused. |
 | `button.ecobee_vacation_slot_1` … `_24` | One per scheduled vacation. The name is its start ("Mon Feb 1 2027, 8:00 AM →"), and the `until` attribute holds its end and setpoints ("Tue Feb 2 2027, 6:00 PM · 55°–85°F"); the dashboard shows these as two lines. **Pressing the button removes that vacation**; on the dashboard, tapping the tile asks for confirmation first. Unused slots are unavailable, and the dashboard hides them. |
 | `number.ecobee_comfort_1_heat` / `_cool` … `_6_heat` / `_cool` | Each comfort setting's heat and cool setpoints, in the thermostat's order (Sleep, Home, Awake, Away by default); named after the comfort setting, e.g. "Home heat". The cool setpoint stays at least 2°F above heat (the thermostat's own Awake default is 72°/74°): raising heat past it raises cool too, and the other way round. Unused numbers are unavailable. |
-| `select.ecobee_schedule_days`, `time.ecobee_schedule_from` / `_until`, `select.ecobee_schedule_comfort_setting`, `button.ecobee_add_to_schedule` | The form for a schedule block: on the chosen days (every day, weekdays, weekends or one day), run the comfort setting from *From* until *Until*, then whatever the schedule was going to run. An *Until* at or before *From* runs past midnight; an *Until* equal to *From* adds a single change with no end. Times round to 30 minutes, the schedule's step. |
+| `select.ecobee_schedule_day` | The day the schedule pickers below show and change: one weekday, or Weekdays, Weekends, Every day. |
+| `select.ecobee_schedule_home`, `_sleep`, `_wakeup`, `_away` | One per comfort setting, like the thermostat's day screen: "I come home at", "I go to sleep at", "I wake up at", "I leave home at". The value is when that comfort setting starts on the chosen day, in 30-minute steps, or *Disabled*. **Choosing a value changes the thermostat's schedule right away**: it replaces that comfort setting's start time on the chosen day(s), and *Disabled* removes it, so whatever ran before carries on. *Varies* means the chosen days differ (choosing it changes nothing). |
 | `button.ecobee_schedule_slot_1` … `_24` | One per schedule entry, named after its days and time ("Mon–Fri, 8:00 AM"); the `comfort` attribute holds the comfort setting and its setpoints. **Pressing the button removes that entry**, so whatever ran before it carries on; the dashboard asks for confirmation first. A day's midnight entry is shown only when it changes the comfort setting. |
-| `sensor.ecobee_last_schedule_change` | The result of the last schedule add or remove. |
+| `sensor.ecobee_last_schedule_change` | The result of the last schedule change. |
 | `sensor.ecobee_vacation_notice` | The result of the last vacation add or remove, including why one was refused. |
 | Sensors | Temperature, humidity, heat and cool setpoints in effect, comfort setting (Home/Away/Sleep; a hold at a comfort setting's setpoints counts as that comfort setting), active event, hold end, number of scheduled vacations (the list is in its attributes), sync status, last contact, connected, config revision. |
 | `button.ecobee_refresh_from_thermostat` | Re-reads the settings from the thermostat. It reconnects the thermostat, which takes about 2 minutes. |
@@ -234,7 +237,9 @@ These are for automations and scripts. The base topic is
 | `target/set` | → bridge | °F, e.g. `70`; creates a hold for the selected duration |
 | `preset/set` | → bridge | a comfort setting's name, e.g. `Away`, held for the selected duration; `none` ends the hold |
 | `comfort/<n>/heat/set`, `comfort/<n>/cool/set` | → bridge | °F; setpoint of the n-th comfort setting |
-| `schedule/add` | → bridge | anything, to add the block in the form; or JSON `{"days": "Weekdays", "start": "08:00", "end": "17:00", "comfort": "Away"}` |
+| `schedule/day/set` | → bridge | `Monday` … `Sunday`, `Weekdays`, `Weekends`, `Every day`: the day the pickers show |
+| `schedule/time/<climateRef>/set` | → bridge | `8:00 AM` (or `08:00`) or `Disabled`, for the day in `schedule/day/set` |
+| `schedule/set` | → bridge | JSON for scripts: `{"days": "Weekdays", "comfort": "Away", "time": "08:00"}`; `"time": null` disables |
 | `schedule/remove` | → bridge | `<minute of the day>\|<day numbers, 0 = Monday>`, e.g. `480\|0,1,2,3,4` |
 | `hold_duration/set` | → bridge | `2 hours`, `4 hours`, `8 hours`, `Indefinite` |
 | `resume` | → bridge | anything; ends the hold |
