@@ -62,11 +62,15 @@ views:
             grid_options: { columns: full }
             features:
               - type: humidifier-toggle
+          # On narrow screens (the phone app) the columns stack; these two cards then
+          # show further down instead, after Vacations and at the very end.
           - type: heading
             heading: Comfort settings
+            visibility: &wide [{ condition: screen, media_query: "(min-width: 768px)" }]
           - type: entities
             grid_options: { columns: full }
-            entities:
+            visibility: *wide
+            entities: &comfort_rows
               - type: conditional
                 conditions: [{ entity: number.ecobee_comfort_1_heat, state_not: unavailable }]
                 row: { entity: number.ecobee_comfort_1_heat, name: { type: entity } }
@@ -105,9 +109,11 @@ views:
                 row: { entity: number.ecobee_comfort_6_cool, name: { type: entity } }
           - type: heading
             heading: Connection
+            visibility: *wide
           - type: entities
             grid_options: { columns: full }
-            entities:
+            visibility: *wide
+            entities: &connection_rows
               - entity: binary_sensor.ecobee_connected
                 name: { type: entity }
               - entity: sensor.ecobee_last_contact
@@ -540,6 +546,14 @@ views:
                   confirmation: { text: "Remove this vacation from the thermostat?" } }
               icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_24 },
                   confirmation: { text: "Remove this vacation from the thermostat?" } }
+          # Narrow screens only: Comfort settings after Vacations (see the second column).
+          - type: heading
+            heading: Comfort settings
+            visibility: &narrow [{ condition: screen, media_query: "(max-width: 767px)" }]
+          - type: entities
+            grid_options: { columns: full }
+            visibility: *narrow
+            entities: *comfort_rows
           - type: heading
             heading: Schedule
           # Like the thermostat's own schedule screen: pick the day(s), then when each
@@ -923,3 +937,11 @@ views:
                 target: { entity_id: button.ecobee_schedule_slot_24 }
                 confirmation: { text: "Remove this entry from the schedule?" }
               icon_tap_action: *sched_remove_24
+          # Narrow screens only: Connection last (see the second column).
+          - type: heading
+            heading: Connection
+            visibility: *narrow
+          - type: entities
+            grid_options: { columns: full }
+            visibility: *narrow
+            entities: *connection_rows
