@@ -101,6 +101,22 @@ def events(cfg):
     return out
 
 
+CLIMATE_RE = re.compile(r"<climate>.*?</climate>", re.S)
+
+
+def comfort_settings(cfg):
+    """The program's comfort settings (Home, Away, Sleep, ...) with their setpoints."""
+    m = re.search(r"<climates>.*?</climates>", cfg or "", re.S)
+    out = []
+    for b in CLIMATE_RE.findall(m.group(0) if m else ""):
+        name, heat, cool = field(b, "name"), field(b, "heatTemp"), field(b, "coolTemp")
+        if name and heat and cool:
+            out.append({"ref": field(b, "climateRef"), "name": name,
+                        "heat": int(heat), "cool": int(cool),
+                        "occupied": field(b, "isOccupied") or "true"})
+    return out
+
+
 def remove_events(cfg, pred):
     for (s, e), _b, info in sorted(events(cfg), key=lambda t: -t[0][0]):
         if pred(info):
@@ -282,6 +298,7 @@ def apply_op(cfg, op):
         cfg = insert_event(cfg, event_block(
             "hold.xml", isActive="true", idtInitiated="false", name="hold", owner="system",
             heatHoldTemp=heat, coolHoldTemp=cool, isHeatOff="false", isCoolOff="false",
+            isOccupied=op.get("occupied", "true"),
             startDate=f"{start:%Y-%m-%d}", startTime=f"{start:%H:%M:%S}",
             endDate=f"{end:%Y-%m-%d}", endTime=f"{end:%H:%M:%S}"))
     elif kind == "resume":
@@ -607,10 +624,24 @@ def view():
                  (iv.get("event") if iv.get("event") not in (None, "null") else "none"))
         target = heat if mode == "heat" else cool if mode == "cool" else None
         busy = bool(ST.push_ops or ST.push_cfg)
+        # The device reports the *scheduled* comfort setting even during a hold.
+        # Holds carry only temperatures, so a hold at exactly a comfort setting's
+        # setpoints is shown as that comfort setting.
+        comforts = comfort_settings(cfg)
+        if hold:
+            preset = next((c["name"] for c in comforts
+                           if (c["heat"], c["cool"]) == (int(hold["heatHoldTemp"]),
+                                                         int(hold["coolHoldTemp"]))), "none")
+        elif cur_vac:
+            preset = "none"
+        else:
+            preset = iv.get("climate") if iv.get("climate") in {c["name"] for c in comforts} \
+                else "none"
+        climate = preset if preset != "none" else iv.get("climate")
         return {
             "mode": mode, "target": target, "heat_setpoint": heat, "cool_setpoint": cool,
             "temperature": temp, "humidity": int(hum) if hum else None, "action": action,
-            "climate": iv.get("climate"), "event": event,
+            "climate": climate, "preset": preset, "event": event,
             "hold_until": f"{hold['endDate']} {hold['endTime'][:5]}" if hold else None,
             "vacations": vacs, "connected": time.time() - ST.last_seen < 180,
             "last_seen": datetime.datetime.fromtimestamp(ST.last_seen, datetime.timezone.utc)
@@ -679,6 +710,8 @@ def publish_discovery():
     b, st = base(), f"{base()}/state"
     MQ.publish(f"{b}/availability", "online", retain=True)
     v = view()
+    with ST.lock:
+        comforts = [c for c in comfort_settings(ST.config) if c["name"].lower() != "none"]
     disc("climate", "thermostat", {
         "name": None, "default_entity_id": "climate.ecobee_thermostat",
         "modes": DEVICE_MODES, "mode_state_topic": st,
@@ -691,6 +724,11 @@ def publish_discovery():
         "action_topic": st, "action_template": "{{ value_json.action }}",
         "temperature_unit": "F", "min_temp": 45, "max_temp": 92, "temp_step": 1,
         "precision": 0.1, "optimistic": False,
+        # Comfort settings as presets ("none" is added by HA and means: resume schedule).
+        **({"preset_modes": [c["name"] for c in comforts],
+            "preset_mode_command_topic": f"{b}/preset/set",
+            "preset_mode_state_topic": st,
+            "preset_mode_value_template": "{{ value_json.preset }}"} if comforts else {}),
     })
     disc("humidifier", "humidifier", {
         "name": "Humidifier", "device_class": "humidifier",
@@ -876,6 +914,19 @@ def on_message(_client, _ud, msg):
                 queue_op({"op": "humidity", "value": val})
         elif sub == "resume":
             queue_op({"op": "resume"})
+        elif sub == "preset/set":
+            if payload.lower() == "none":
+                if v["event"] == "hold":
+                    queue_op({"op": "resume"})
+            else:
+                with ST.lock:
+                    c = next((c for c in comfort_settings(ST.push_cfg or ST.config)
+                              if c["name"] == payload), None)
+                if not c:
+                    raise ValueError(f"no comfort setting {payload!r}")
+                queue_op({"op": "hold", "heat": c["heat"], "cool": c["cool"],
+                          "occupied": c["occupied"],
+                          "hours": HOLD_DURATIONS.get(ST.hold_duration, 2)})
         elif sub == "refresh":
             request_refresh()
         elif sub == "hold_duration/set" and payload in HOLD_DURATIONS:

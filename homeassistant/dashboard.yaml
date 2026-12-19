@@ -22,6 +22,9 @@ views:
             features:
               - type: climate-hvac-modes
                 hvac_modes: [heat, cool, "off"]
+              # Comfort settings: picking one holds its setpoints; "None" resumes the schedule.
+              - type: climate-preset-modes
+                style: dropdown
           - type: tile
             entity: sensor.ecobee_temperature
             name: { type: entity }
@@ -38,7 +41,7 @@ views:
             grid_options: { columns: full }
             entities:
               - entity: select.ecobee_hold_duration
-                name: New setpoints hold for
+                name: Changes hold for
               - entity: sensor.ecobee_hold_until
                 name: { type: entity }
               - type: button
@@ -70,6 +73,22 @@ views:
                 name: { type: entity }
               - entity: sensor.ecobee_sync_status
                 name: { type: entity }
+          - type: heading
+            heading: History
+          - type: history-graph
+            title: Comfort setting, last 7 days
+            hours_to_show: 168
+            grid_options: { columns: full }
+            entities:
+              - entity: sensor.ecobee_comfort_setting
+                name: Comfort
+          - type: history-graph
+            title: Active event, last 48 hours
+            hours_to_show: 48
+            grid_options: { columns: full }
+            entities:
+              - entity: sensor.ecobee_active_event
+                name: Event
       - type: grid
         cards:
           - type: heading

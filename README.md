@@ -15,6 +15,8 @@ What you get in Home Assistant:
 * current temperature, humidity, setpoints, and heating/cooling activity
 * mode (heat / cool / off) and setpoint changes, held for 2, 4 or 8 hours or
   indefinitely, plus resume schedule
+* comfort settings (Home, Away, Sleep, ...): switch to one from a dropdown on
+  the thermostat card, and see a 7-day timeline of them
 * humidifier on/off and target humidity
 * vacations: schedule as many as you like with a start and end date and time,
   see them listed, remove any of them
@@ -149,8 +151,11 @@ broker. Entity IDs are predictable (`climate.ecobee_thermostat`,
 ### Dashboard
 
 `homeassistant/dashboard.yaml` is a complete dashboard: current state,
-controls, humidifier, and vacations with a form and one Remove button per
-scheduled vacation. To install it:
+controls (including a comfort-setting dropdown), humidifier, timelines of the
+comfort setting (7 days) and active event (48 hours), and vacations with a
+form and one Remove button per scheduled vacation. The 7-day timeline needs
+the recorder to keep at least 7 days of history; its default is 10. To
+install it:
 
 1. Put the file in your Home Assistant configuration directory, for example
    as `dashboards/ecobee.yaml`. You can copy it, or with HA in Docker
@@ -180,14 +185,14 @@ Or add only the cards you want to one of your own dashboards.
 
 | Entity | What it does |
 |---|---|
-| `climate.ecobee_thermostat` | Current temperature, mode (heat / cool / off), setpoint, heating/cooling activity. A setpoint change creates a *hold*. |
-| `select.ecobee_hold_duration` | How long a setpoint change lasts: 2, 4 or 8 hours, or indefinitely. |
+| `climate.ecobee_thermostat` | Current temperature, mode (heat / cool / off), setpoint, heating/cooling activity. A setpoint change creates a *hold*. Its presets are the thermostat's comfort settings: picking one holds that comfort setting's heat and cool setpoints for the hold duration, and "None" resumes the schedule. With no hold, the preset is the comfort setting the schedule is running. |
+| `select.ecobee_hold_duration` | How long a setpoint or comfort-setting change lasts: 2, 4 or 8 hours, or indefinitely. |
 | `button.ecobee_resume_schedule` | Ends the hold and returns to the thermostat's program. |
 | `humidifier.ecobee_humidifier` | On/off and target humidity (15–50 %); shows whether it's running. On is the thermostat's "manual" mode. "Auto" is not offered, because it needs outdoor temperatures and no weather is sent. |
 | `date.ecobee_vacation_start_date` / `time.ecobee_vacation_start_time`, `date.ecobee_vacation_end_date` / `time.ecobee_vacation_end_time`, `number.ecobee_vacation_heat_setpoint` / `_cool_setpoint`, `button.ecobee_schedule_vacation` | The form for a new vacation. Times round to 15 minutes. If the start moves past the end, the end moves too, keeping the trip length. Overlapping or past vacations are refused. |
 | `button.ecobee_vacation_slot_1` … `_24` | One per scheduled vacation. The name is its start ("Mon Feb 1 2027, 8:00 AM →"), and the `until` attribute holds its end and setpoints ("Tue Feb 2 2027, 6:00 PM · 55°–85°F"); the dashboard shows these as two lines. **Pressing the button removes that vacation**; on the dashboard, tapping the tile asks for confirmation first. Unused slots are unavailable, and the dashboard hides them. |
 | `sensor.ecobee_vacation_notice` | The result of the last vacation add or remove, including why one was refused. |
-| Sensors | Temperature, humidity, heat and cool setpoints in effect, comfort setting (Home/Away/Sleep), active event, hold end, number of scheduled vacations (the list is in its attributes), sync status, last contact, connected, config revision. |
+| Sensors | Temperature, humidity, heat and cool setpoints in effect, comfort setting (Home/Away/Sleep; a hold at a comfort setting's setpoints counts as that comfort setting), active event, hold end, number of scheduled vacations (the list is in its attributes), sync status, last contact, connected, config revision. |
 | `button.ecobee_refresh_from_thermostat` | Re-reads the settings from the thermostat. It reconnects the thermostat, which takes about 2 minutes. |
 
 Temperatures are published in °F, the thermostat's own unit. Home Assistant
@@ -222,6 +227,7 @@ These are for automations and scripts. The base topic is
 | `availability` | bridge → | `online` / `offline` |
 | `mode/set` | → bridge | `heat`, `cool`, `off` |
 | `target/set` | → bridge | °F, e.g. `70`; creates a hold for the selected duration |
+| `preset/set` | → bridge | a comfort setting's name, e.g. `Away`, held for the selected duration; `none` ends the hold |
 | `hold_duration/set` | → bridge | `2 hours`, `4 hours`, `8 hours`, `Indefinite` |
 | `resume` | → bridge | anything; ends the hold |
 | `humidifier/set` | → bridge | `ON` / `OFF` |
