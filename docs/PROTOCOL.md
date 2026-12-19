@@ -220,6 +220,31 @@ are cut to **12 characters**.
 * **The `_Default_` event** (`owner=template`) is the thermostat's own
   template. Leave it alone.
 
+### Program: comfort settings and schedule
+
+`program/climates/climate` is one comfort setting: `climateRef` (e.g.
+`home`, `away`, `sleep`, `wakeup`), display `name` (Home, Away, Sleep,
+Awake), `isOccupied`, and `climateZones/climateZone` with `heatTemp` and
+`coolTemp` in tenths of °F.
+
+`program/periods/period` is one schedule entry: `onTimeMinutes` (minutes
+after midnight), seven day flags `monday` … `sunday`, and the `climateRef`
+that starts then. The thermostat writes one period per (time, comfort
+setting) pair with every day that shares it set to `true`, and gives every
+day an entry at minute 0. Times are on half hours.
+
+* **Changing a comfort setting's setpoints (*verified*):** edit `heatTemp` /
+  `coolTemp` in the full config pushed on `/status`. The thermostat's next
+  upload has the new values.
+* **Changing the schedule (*verified*):** replace the `periods` with a new
+  list. The thermostat's next upload had the new entries, re-ordered by the
+  thermostat (its existing entries first), and its `intervalStatus`
+  `climateName` switched comfort settings at the new times.
+* **Holds don't name a comfort setting.** `calendarEvent` has no
+  `holdClimateRef` on this firmware. A hold carries only setpoints (and
+  `isOccupied`), and `intervalStatus` `climateName` keeps reporting the
+  *scheduled* comfort setting during a hold.
+
 ### Time zone and clock
 
 * **The UTC clock is right.** The thermostat sets it from the server's

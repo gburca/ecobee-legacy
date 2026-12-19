@@ -36,6 +36,8 @@ import xml.etree.ElementTree as ET
 
 import paho.mqtt.client as mqtt
 
+import schedule as sched
+
 BASE = os.path.dirname(os.path.abspath(__file__))
 LISTEN = ("127.0.0.1", int(os.environ.get("LISTEN_PORT", "8090")))
 INJECT = ("127.0.0.1", int(os.environ.get("INJECT_PORT", "8099")))
@@ -69,6 +71,10 @@ DEVICE_MODES = ["heat", "cool", "off"]
 HUMIDITY_MIN, HUMIDITY_MAX = 15, 50               # % RH target range offered in HA
 VAC_SLOTS = 24                                    # vacation rows offered in HA
 VAC_STEP_MIN = 15                                 # vacation start/end granularity
+COMFORT_SLOTS = 6                                 # comfort settings offered for editing
+SCHED_SLOTS = 24                                  # schedule rows offered in HA
+HEAT_RANGE, COOL_RANGE = (45, 79), (65, 92)       # °F setpoints offered in HA
+COMFORT_MIN_GAP = 20                              # tenths of °F between heat and cool
 LOCAL_TZ = os.environ.get("TZ", "UTC")           # must be the thermostat's time zone
 F10 = lambda v: round(int(v) / 10.0, 1)           # device temps are tenths of degF
 
@@ -98,22 +104,6 @@ def events(cfg):
             "name", "owner", "type", "isActive", "idtInitiated", "heatHoldTemp",
             "coolHoldTemp", "isHeatOff", "isCoolOff", "startDate", "startTime",
             "endDate", "endTime")}))
-    return out
-
-
-CLIMATE_RE = re.compile(r"<climate>.*?</climate>", re.S)
-
-
-def comfort_settings(cfg):
-    """The program's comfort settings (Home, Away, Sleep, ...) with their setpoints."""
-    m = re.search(r"<climates>.*?</climates>", cfg or "", re.S)
-    out = []
-    for b in CLIMATE_RE.findall(m.group(0) if m else ""):
-        name, heat, cool = field(b, "name"), field(b, "heatTemp"), field(b, "coolTemp")
-        if name and heat and cool:
-            out.append({"ref": field(b, "climateRef"), "name": name,
-                        "heat": int(heat), "cool": int(cool),
-                        "occupied": field(b, "isOccupied") or "true"})
     return out
 
 
@@ -174,6 +164,8 @@ class State:
         self.hold_duration = "2 hours"
         self.vac_form = {"start": "", "end": "", "heat": 55.0, "cool": 85.0}
         self.notice = ""                # result of the last vacation command, shown in HA
+        self.sched_form = {"days": "Weekdays", "start": "08:00", "end": "17:00", "comfort": ""}
+        self.sched_notice = ""          # result of the last schedule command
         self.load()
 
     def load(self):
@@ -182,6 +174,7 @@ class State:
             self.tstat_id = s.get("tstat_id")
             self.hold_duration = s.get("hold_duration", self.hold_duration)
             self.vac_form.update(s.get("vac_form", {}))
+            self.sched_form.update(s.get("sched_form", {}))
             self.versions = s.get("versions", {})
             self.push_ops = s.get("push_ops", [])     # undelivered edits survive a restart
             if self.push_ops:
@@ -202,7 +195,8 @@ class State:
     def save(self):
         tmp = os.path.join(STATE_DIR, "bridge.json.tmp")
         json.dump({"tstat_id": self.tstat_id, "hold_duration": self.hold_duration,
-                   "vac_form": self.vac_form, "versions": self.versions,
+                   "vac_form": self.vac_form, "sched_form": self.sched_form,
+                   "versions": self.versions,
                    "push_ops": self.push_ops}, open(tmp, "w"))
         os.replace(tmp, os.path.join(STATE_DIR, "bridge.json"))
 
@@ -281,8 +275,8 @@ def queue_op(op):
         need_refresh = not ST.config
     if need_refresh:
         request_refresh()
-    if op["op"].startswith("vacation"):
-        publish_discovery()       # vacation rows reflect the pending edit right away
+    if op["op"].startswith(("vacation", "schedule")):
+        publish_discovery()       # vacation/schedule rows reflect the pending edit right away
     publish_state()
 
 
@@ -309,6 +303,19 @@ def apply_op(cfg, op):
         cfg = set_field(cfg, "humidifierMode", op["mode"])
     elif kind == "humidity":
         cfg = set_field(cfg, "humidity", str(op["value"]))
+    elif kind == "comfort_temps":
+        cfg = sched.set_comfort_temps(cfg, op["ref"], op["heat"], op["cool"])
+    elif kind in ("schedule_block", "schedule_remove"):
+        if op.get("ref") and op["ref"] not in {c["ref"] for c in sched.comfort_settings(cfg)}:
+            raise ValueError(f"no comfort setting {op['ref']!r}")
+        wk = sched.week(sched.parse_periods(cfg))
+        if not wk:
+            raise ValueError("no schedule in config")
+        if kind == "schedule_block":
+            wk = sched.paint(wk, op["days"], op["start"], op.get("end"), op["ref"])
+        else:
+            wk = sched.remove(wk, op["minute"], op["days"])
+        cfg = sched.replace_periods(cfg, wk)
     elif kind == "utc_offset":
         cfg = set_field(cfg, "timeZoneOffsetMinutes", str(op["minutes"]))
     elif kind == "vacation_add":
@@ -600,6 +607,30 @@ def vac_form_defaults():
         f["end"] = fmt_dt((start + datetime.timedelta(days=7)).replace(hour=18, minute=0))
 
 
+def sched_form_view(comforts):
+    f = dict(ST.sched_form)
+    names = [c["name"] for c in comforts]
+    if names and f.get("comfort") not in names:
+        f["comfort"] = "Away" if "Away" in names else names[0]
+    return f
+
+
+def half_hour(payload):
+    """'HH:MM[:SS]' -> minutes of the day, rounded to the schedule's 30-minute steps."""
+    h, m = (int(x) for x in payload.strip().split(":")[:2])
+    return (int(round((h * 60 + m) / sched.STEP_MIN)) * sched.STEP_MIN) % sched.DAY_MIN
+
+
+def schedule_rows(cfg, comforts):
+    names = {c["ref"]: c for c in comforts}
+    rows = []
+    for e in sched.entries(cfg):
+        c = names.get(e["ref"])
+        rows.append({**e, "comfort": (f"{c['name']} · {F10(c['heat']):g}°–{F10(c['cool']):g}°F"
+                                      if c else e["ref"])})
+    return rows
+
+
 def view():
     with ST.lock:
         cfg, live, iv = ST.push_cfg or ST.config, dict(ST.live), dict(ST.interval)
@@ -627,7 +658,7 @@ def view():
         # The device reports the *scheduled* comfort setting even during a hold.
         # Holds carry only temperatures, so a hold at exactly a comfort setting's
         # setpoints is shown as that comfort setting.
-        comforts = comfort_settings(cfg)
+        comforts = sched.comfort_settings(cfg)
         if hold:
             preset = next((c["name"] for c in comforts
                            if (c["heat"], c["cool"]) == (int(hold["heatHoldTemp"]),
@@ -655,6 +686,10 @@ def view():
             "vac_form_iso": {k: ST.vac_form[k].replace(" ", "T") + ":00"
                              for k in ("start", "end") if ST.vac_form.get(k)},
             "notice": ST.notice,
+            "comforts": [{"ref": c["ref"], "name": c["name"], "heat": F10(c["heat"]),
+                          "cool": F10(c["cool"])} for c in comforts],
+            "schedule": schedule_rows(cfg, comforts),
+            "sched_form": sched_form_view(comforts), "sched_notice": ST.sched_notice,
             "humidifier_mode": field(cfg, "humidifierMode") if cfg else None,
             "humidifier_state": ("OFF" if not cfg or field(cfg, "humidifierMode") == "off"
                                  else "ON"),
@@ -711,7 +746,7 @@ def publish_discovery():
     MQ.publish(f"{b}/availability", "online", retain=True)
     v = view()
     with ST.lock:
-        comforts = [c for c in comfort_settings(ST.config) if c["name"].lower() != "none"]
+        comforts = [c for c in sched.comfort_settings(ST.config) if c["name"].lower() != "none"]
     disc("climate", "thermostat", {
         "name": None, "default_entity_id": "climate.ecobee_thermostat",
         "modes": DEVICE_MODES, "mode_state_topic": st,
@@ -785,6 +820,7 @@ def publish_discovery():
                               "icon": "mdi:calendar-sync"})
     disc("button", "refresh", {"name": "Refresh from thermostat",
                                "command_topic": f"{b}/refresh", "entity_category": "diagnostic"})
+    publish_program_discovery(b, st, v)
     # vacation scheduling form: start/end pickers, setpoints, "Schedule vacation"
     for gone in (("text", "vacation_start"), ("text", "vacation_end"),
                  ("select", "vacation_selected"), ("button", "vacation_delete"),
@@ -847,6 +883,77 @@ def publish_discovery():
             MQ.publish(f"{b}/vacation/slot/{n}/attributes", json.dumps(a), retain=True)
     threading.Timer(3.0, send_attributes).start()
 
+def publish_program_discovery(b, st, v):
+    """Comfort-setting setpoints, the schedule form, and one row per schedule entry."""
+    comforts = v["comforts"]
+    for n in range(1, COMFORT_SLOTS + 1):
+        c = comforts[n - 1] if n <= len(comforts) else None
+        MQ.publish(f"{b}/comfort/slot/{n}/available", "online" if c else "offline", retain=True)
+        for key, (lo, hi) in (("heat", HEAT_RANGE), ("cool", COOL_RANGE)):
+            disc("number", f"comfort_{n}_{key}", {
+                "name": f"{c['name']} {key}" if c else f"Comfort setting {n} {key}",
+                "default_entity_id": f"number.ecobee_comfort_{n}_{key}",
+                "entity_category": "config", "min": lo, "max": hi, "step": 1, "mode": "box",
+                "unit_of_measurement": "°F",
+                "icon": "mdi:fire" if key == "heat" else "mdi:snowflake",
+                "state_topic": st,
+                "value_template": f"{{{{ value_json.comforts[{n - 1}].{key} "
+                                  f"if value_json.comforts | count >= {n} else {lo} }}}}",
+                "command_topic": f"{b}/comfort/{n}/{key}/set",
+                "availability_mode": "all",
+                "availability": [{"topic": f"{b}/availability"},
+                                 {"topic": f"{b}/comfort/slot/{n}/available"}]})
+    names = [c["name"] for c in comforts]
+    disc("select", "schedule_days", {
+        "name": "Schedule days", "options": list(sched.DAY_CHOICES), "entity_category": "config",
+        "icon": "mdi:calendar-week", "state_topic": st,
+        "value_template": "{{ value_json.sched_form.days }}",
+        "command_topic": f"{b}/schedule/days/set"})
+    for key, name in (("start", "Schedule from"), ("end", "Schedule until")):
+        disc("time", f"schedule_{key}", {
+            "name": name, "icon": "mdi:clock-outline", "entity_category": "config",
+            "state_topic": st, "value_template": f"{{{{ value_json.sched_form.{key} }}}}:00",
+            "command_topic": f"{b}/schedule/{key}/set"})
+    if names:
+        disc("select", "schedule_comfort", {
+            "name": "Schedule comfort setting", "options": names, "entity_category": "config",
+            "icon": "mdi:home-thermometer-outline", "state_topic": st,
+            "value_template": "{{ value_json.sched_form.comfort }}",
+            "command_topic": f"{b}/schedule/comfort/set"})
+    disc("button", "schedule_add", {"name": "Add to schedule", "entity_category": "config",
+                                    "icon": "mdi:calendar-plus",
+                                    "command_topic": f"{b}/schedule/add"})
+    disc("sensor", "schedule_notice", {
+        "name": "Last schedule change", "icon": "mdi:message-text-outline",
+        "entity_category": "diagnostic", "state_topic": st,
+        "value_template": "{{ value_json.sched_notice[:250] }}"})
+    rows = v["schedule"]
+    attrs = {}
+    for n in range(1, SCHED_SLOTS + 1):
+        x = rows[n - 1] if n <= len(rows) else None
+        disc("button", f"schedule_slot_{n}", {
+            "name": x["label"] if x else f"Schedule slot {n}",
+            "default_entity_id": f"button.ecobee_schedule_slot_{n}",
+            "entity_category": "config",
+            "icon": "mdi:calendar-clock" if x else "mdi:calendar-blank",
+            "command_topic": f"{b}/schedule/remove",
+            "payload_press": (f"{x['minute']}|{','.join(map(str, x['days']))}"
+                              if x else "none"),
+            "json_attributes_topic": f"{b}/schedule/slot/{n}/attributes",
+            "availability_mode": "all",
+            "availability": [{"topic": f"{b}/availability"},
+                             {"topic": f"{b}/schedule/slot/{n}/available"}]})
+        MQ.publish(f"{b}/schedule/slot/{n}/available", "online" if x else "offline",
+                   retain=True)
+        attrs[n] = {"comfort": x["comfort"] if x else "", "label": x["label"] if x else None}
+
+    def send_attributes():
+        # after any rename, so open dashboards redraw (see the vacation rows)
+        for n, a in attrs.items():
+            MQ.publish(f"{b}/schedule/slot/{n}/attributes", json.dumps(a), retain=True)
+    threading.Timer(3.0, send_attributes).start()
+
+
 def publish_state():
     if not ST.tstat_id or not MQ.is_connected():
         return
@@ -857,6 +964,9 @@ def on_connect(client, _ud, _flags, rc, _props=None):
     log.info("MQTT connected rc=%s", rc)
     client.subscribe("ecobee/+/+/set")
     client.subscribe("ecobee/+/+/+/set")
+    client.subscribe("ecobee/+/+/+/+/set")
+    client.subscribe("ecobee/+/schedule/add")
+    client.subscribe("ecobee/+/schedule/remove")
     client.subscribe("ecobee/+/resume")
     client.subscribe("ecobee/+/refresh")
     client.subscribe("ecobee/+/vacation/add")
@@ -914,13 +1024,90 @@ def on_message(_client, _ud, msg):
                 queue_op({"op": "humidity", "value": val})
         elif sub == "resume":
             queue_op({"op": "resume"})
+        elif sub.startswith("comfort/") and sub.endswith(("/heat/set", "/cool/set")):
+            n, key = int(sub.split("/")[1]), sub.split("/")[2]
+            c = v["comforts"][n - 1]
+            heat, cool = int(round(c["heat"] * 10)), int(round(c["cool"] * 10))
+            val = int(round(float(payload))) * 10
+            lo, hi = HEAT_RANGE if key == "heat" else COOL_RANGE
+            if not lo * 10 <= val <= hi * 10:
+                raise ValueError(f"{key} setpoint must be {lo}-{hi}°F")
+            # Keep cool >= heat + 2°F: the thermostat's own Awake default is 72/74,
+            # tighter than heatCoolMinDelta (3°F), which applies to auto mode.
+            if key == "heat":
+                heat, cool = val, max(cool, val + COMFORT_MIN_GAP)
+            else:
+                cool, heat = val, min(heat, val - COMFORT_MIN_GAP)
+            if (heat, cool) != (int(round(c["heat"] * 10)), int(round(c["cool"] * 10))):
+                queue_op({"op": "comfort_temps", "ref": c["ref"], "heat": heat, "cool": cool})
+        elif sub in ("schedule/days/set", "schedule/comfort/set",
+                     "schedule/start/set", "schedule/end/set"):
+            key = sub.split("/")[1]
+            if key == "days" and payload not in sched.DAY_CHOICES:
+                raise ValueError(f"unknown days {payload!r}")
+            if key == "comfort" and payload not in [c["name"] for c in v["comforts"]]:
+                raise ValueError(f"unknown comfort setting {payload!r}")
+            if key in ("start", "end"):
+                payload = "{:02d}:{:02d}".format(*divmod(half_hour(payload), 60))
+            with ST.lock:
+                ST.sched_form[key] = payload
+                ST.save()
+            publish_state()
+        elif sub == "schedule/add":
+            f = dict(v["sched_form"])
+            if payload.startswith("{"):          # scripts may pass the whole entry
+                f.update(json.loads(payload))
+            try:
+                c = next((c for c in v["comforts"] if c["name"] == f.get("comfort")), None)
+                if not c:
+                    raise ValueError(f"no comfort setting {f.get('comfort')!r}")
+                if f.get("days") not in sched.DAY_CHOICES:
+                    raise ValueError(f"unknown days {f.get('days')!r}")
+                days = list(sched.DAY_CHOICES[f["days"]])
+                start, end = half_hour(f["start"]), half_hour(f["end"])
+                op = {"op": "schedule_block", "days": days, "start": start,
+                      "end": None if end == start else end, "ref": c["ref"]}
+                with ST.lock:
+                    cur = ST.push_cfg or ST.config
+                    new = apply_op(cur, op)
+                rows = sched.entries(new)
+                if len(rows) > SCHED_SLOTS:
+                    raise ValueError(f"the schedule would have more than {SCHED_SLOTS} entries")
+                when = (f"{sched.time_label(start)}" if end == start else
+                        f"{sched.time_label(start)}–{sched.time_label(end)}")
+                what = f"{c['name']} {sched.days_label(days)}, {when}"
+                if sched.entries(cur) == rows:
+                    notice = f"No change: the schedule already has {what}"
+                else:
+                    queue_op(op)
+                    notice = f"Added {what}"
+            except (ValueError, KeyError) as e:
+                notice = f"Not added: {e}"
+            log.info("schedule add: %s", notice)
+            with ST.lock:
+                ST.sched_notice = notice
+            publish_state()
+        elif sub == "schedule/remove":
+            minute, _, days = payload.partition("|")
+            sel = next((x for x in v["schedule"] if str(x["minute"]) == minute and
+                        ",".join(map(str, x["days"])) == days), None)
+            if sel:
+                queue_op({"op": "schedule_remove", "minute": sel["minute"],
+                          "days": sel["days"]})
+                notice = f"Removed {sel['label']} → {sel['comfort']}"
+            else:
+                notice = "Not removed: that entry is no longer in the schedule"
+            log.info("schedule remove: %s", notice)
+            with ST.lock:
+                ST.sched_notice = notice
+            publish_state()
         elif sub == "preset/set":
             if payload.lower() == "none":
                 if v["event"] == "hold":
                     queue_op({"op": "resume"})
             else:
                 with ST.lock:
-                    c = next((c for c in comfort_settings(ST.push_cfg or ST.config)
+                    c = next((c for c in sched.comfort_settings(ST.push_cfg or ST.config)
                               if c["name"] == payload), None)
                 if not c:
                     raise ValueError(f"no comfort setting {payload!r}")

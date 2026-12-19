@@ -63,6 +63,47 @@ views:
             features:
               - type: humidifier-toggle
           - type: heading
+            heading: Comfort settings
+          - type: entities
+            grid_options: { columns: full }
+            entities:
+              - type: conditional
+                conditions: [{ entity: number.ecobee_comfort_1_heat, state_not: unavailable }]
+                row: { entity: number.ecobee_comfort_1_heat, name: { type: entity } }
+              - type: conditional
+                conditions: [{ entity: number.ecobee_comfort_1_cool, state_not: unavailable }]
+                row: { entity: number.ecobee_comfort_1_cool, name: { type: entity } }
+              - type: conditional
+                conditions: [{ entity: number.ecobee_comfort_2_heat, state_not: unavailable }]
+                row: { entity: number.ecobee_comfort_2_heat, name: { type: entity } }
+              - type: conditional
+                conditions: [{ entity: number.ecobee_comfort_2_cool, state_not: unavailable }]
+                row: { entity: number.ecobee_comfort_2_cool, name: { type: entity } }
+              - type: conditional
+                conditions: [{ entity: number.ecobee_comfort_3_heat, state_not: unavailable }]
+                row: { entity: number.ecobee_comfort_3_heat, name: { type: entity } }
+              - type: conditional
+                conditions: [{ entity: number.ecobee_comfort_3_cool, state_not: unavailable }]
+                row: { entity: number.ecobee_comfort_3_cool, name: { type: entity } }
+              - type: conditional
+                conditions: [{ entity: number.ecobee_comfort_4_heat, state_not: unavailable }]
+                row: { entity: number.ecobee_comfort_4_heat, name: { type: entity } }
+              - type: conditional
+                conditions: [{ entity: number.ecobee_comfort_4_cool, state_not: unavailable }]
+                row: { entity: number.ecobee_comfort_4_cool, name: { type: entity } }
+              - type: conditional
+                conditions: [{ entity: number.ecobee_comfort_5_heat, state_not: unavailable }]
+                row: { entity: number.ecobee_comfort_5_heat, name: { type: entity } }
+              - type: conditional
+                conditions: [{ entity: number.ecobee_comfort_5_cool, state_not: unavailable }]
+                row: { entity: number.ecobee_comfort_5_cool, name: { type: entity } }
+              - type: conditional
+                conditions: [{ entity: number.ecobee_comfort_6_heat, state_not: unavailable }]
+                row: { entity: number.ecobee_comfort_6_heat, name: { type: entity } }
+              - type: conditional
+                conditions: [{ entity: number.ecobee_comfort_6_cool, state_not: unavailable }]
+                row: { entity: number.ecobee_comfort_6_cool, name: { type: entity } }
+          - type: heading
             heading: Connection
           - type: entities
             grid_options: { columns: full }
@@ -73,22 +114,6 @@ views:
                 name: { type: entity }
               - entity: sensor.ecobee_sync_status
                 name: { type: entity }
-          - type: heading
-            heading: History
-          - type: history-graph
-            title: Comfort setting, last 7 days
-            hours_to_show: 168
-            grid_options: { columns: full }
-            entities:
-              - entity: sensor.ecobee_comfort_setting
-                name: Comfort
-          - type: history-graph
-            title: Active event, last 48 hours
-            hours_to_show: 48
-            grid_options: { columns: full }
-            entities:
-              - entity: sensor.ecobee_active_event
-                name: Event
       - type: grid
         cards:
           - type: heading
@@ -515,3 +540,389 @@ views:
                   confirmation: { text: "Remove this vacation from the thermostat?" } }
               icon_tap_action: { action: perform-action, perform_action: button.press, target: { entity_id: button.ecobee_vacation_slot_24 },
                   confirmation: { text: "Remove this vacation from the thermostat?" } }
+          - type: heading
+            heading: Schedule
+          # A block switches to a comfort setting at "From" and back to whatever the schedule
+          # was going to run at "Until". Until = From adds a single change with no end.
+          - type: entities
+            title: Add to the schedule
+            grid_options: { columns: full }
+            entities:
+              - entity: select.ecobee_schedule_days
+                name: Days
+              - entity: time.ecobee_schedule_from
+                name: From
+              - entity: time.ecobee_schedule_until
+                name: Until
+              - entity: select.ecobee_schedule_comfort_setting
+                name: Comfort setting
+              - type: button
+                entity: button.ecobee_add_to_schedule
+                name: Add this block
+                action_name: Add
+                tap_action:
+                  action: perform-action
+                  perform_action: button.press
+                  target: { entity_id: button.ecobee_add_to_schedule }
+              - entity: sensor.ecobee_last_schedule_change
+                name: Result
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_1, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_1
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_1
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_1 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_1
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_2, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_2
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_2
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_2 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_2
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_3, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_3
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_3
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_3 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_3
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_4, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_4
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_4
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_4 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_4
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_5, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_5
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_5
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_5 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_5
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_6, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_6
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_6
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_6 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_6
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_7, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_7
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_7
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_7 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_7
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_8, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_8
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_8
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_8 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_8
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_9, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_9
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_9
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_9 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_9
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_10, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_10
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_10
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_10 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_10
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_11, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_11
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_11
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_11 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_11
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_12, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_12
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_12
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_12 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_12
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_13, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_13
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_13
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_13 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_13
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_14, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_14
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_14
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_14 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_14
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_15, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_15
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_15
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_15 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_15
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_16, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_16
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_16
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_16 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_16
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_17, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_17
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_17
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_17 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_17
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_18, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_18
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_18
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_18 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_18
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_19, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_19
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_19
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_19 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_19
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_20, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_20
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_20
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_20 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_20
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_21, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_21
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_21
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_21 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_21
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_22, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_22
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_22
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_22 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_22
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_23, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_23
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_23
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_23 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_23
+          - type: conditional
+            grid_options: { columns: full }
+            conditions: [{ entity: button.ecobee_schedule_slot_24, state_not: unavailable }]
+            card:
+              type: tile
+              entity: button.ecobee_schedule_slot_24
+              name: { type: entity }
+              icon: mdi:trash-can-outline
+              state_content: comfort
+              tap_action: &sched_remove_24
+                action: perform-action
+                perform_action: button.press
+                target: { entity_id: button.ecobee_schedule_slot_24 }
+                confirmation: { text: "Remove this entry from the schedule?" }
+              icon_tap_action: *sched_remove_24
